@@ -32,7 +32,7 @@
                     <strong>{{ item.dish_name }}</strong>
                     <div class="md-order-item-sub">{{ item.quantity }} × {{ item.unit_price }} zł</div>
                 </div>
-                <strong>{% widthratio item.unit_price 1 item.quantity %} zł</strong>
+                <strong>{{ item.total_price }} zł</strong>
             </div>
             {% endfor %}
         </div>

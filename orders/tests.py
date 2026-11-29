@@ -43,7 +43,9 @@ class CheckoutTests(TestCase):
         response = self.client.get(reverse('checkout'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Checkout')
+        self.assertContains(response, 'Podsumowanie zamówienia')
+        self.assertContains(response, 'name="customer_name"')
+        self.assertContains(response, 'name="phone"')
 
     def test_checkout_creates_order_and_items(self):
         response = self.client.post(
