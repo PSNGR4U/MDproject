@@ -1,27 +1,85 @@
-<h1>Checkout</h1>
+{% extends 'base.html' %}
 
-<h2>Your Order</h2>
+{% block content %}
+<div class="md-checkout-wrap">
+    <div class="md-checkout-grid">
+        <section class="md-checkout-card">
+            <div class="md-section-head">
+                <h1>Podsumowanie zamówienia</h1>
+                <span class="md-pickup-badge">Na wynos</span>
+            </div>
 
-{% for item in cart_items %}
-<div>
-    <h3>{{ item.dish.name }}</h3>
-    <p>Price: {{ item.dish.price }} PLN</p>
-    <p>Quantity: {{ item.quantity }}</p>
-    <p>Subtotal: {{ item.total_price }} PLN</p>
+            <div class="md-checkout-items">
+                {% for item in cart_items %}
+                <div class="md-checkout-row">
+                    <div>
+                        <h3 class="md-checkout-dish">{{ item.dish.name }}</h3>
+                        <p class="md-checkout-meta">{{ item.quantity }} × {{ item.dish.price }} zł</p>
+                    </div>
+                    <strong class="md-checkout-sub">{{ item.total_price }} zł</strong>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="md-checkout-total">
+                <span>Suma całkowita:</span>
+                <strong>{{ cart.get_total_price }} zł</strong>
+            </div>
+        </section>
+
+        <section class="md-checkout-card">
+            <div class="md-section-head">
+                <h2>Dane klienta</h2>
+            </div>
+            <p class="md-pickup-note">Odbiór wyłącznie na wynos — adres dostawy nie jest wymagany.</p>
+
+            {% if form.non_field_errors %}
+                <div class="md-form-errors">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <form method="post" id="checkout-form" class="md-styled-form" novalidate>
+                {% csrf_token %}
+
+                <div class="md-field-group">
+                    <label for="{{ form.customer_name.id_for_label }}">Customer Name</label>
+                    {{ form.customer_name }}
+                    {% if form.customer_name.errors %}
+                        <div class="md-field-error">{{ form.customer_name.errors }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="md-field-group">
+                    <label for="{{ form.phone.id_for_label }}">Phone Number</label>
+                    {{ form.phone }}
+                    {% if form.phone.errors %}
+                        <div class="md-field-error">{{ form.phone.errors }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="md-form-actions">
+                    <button type="submit" id="place-order-btn" class="btn btn-primary">Place Order</button>
+                    <a href="{% url 'cart_detail' %}" class="btn btn-outline">Wróć do koszyka</a>
+                </div>
+            </form>
+        </section>
+    </div>
 </div>
-<hr>
-{% endfor %}
 
-<h2>Total: {{ cart.get_total_price }} PLN</h2>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("checkout-form");
+    const btn = document.getElementById("place-order-btn");
 
-<h2>Customer Information</h2>
-
-<form method="post">
-    {% csrf_token %}
-
-    {{ form.as_p }}
-
-    <button type="submit">Place Order</button>
-</form>
-
-<a href="{% url 'cart_detail' %}">Back to Cart</a>
+    if (form && btn) {
+        form.addEventListener("submit", function () {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.textContent = "Przetwarzanie...";
+            btn.classList.add("is-submitting");
+        });
+    }
+});
+</script>
+{% endblock %}

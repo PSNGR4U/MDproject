@@ -2,13 +2,24 @@
 <html lang="pl">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MDProject</title>
     {% load static %}
-    <link rel="stylesheet" href="{% static 'style.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'style.css' %}?v=9">
 </head>
 <body>
-    <header>
-        <h1>MDProject - Restauracja</h1>
+    <header class="md-header">
+        <div class="md-header-inner">
+            <a href="{% url 'home' %}" class="md-brand">MDProject - Restauracja</a>
+            <nav class="md-nav">
+                <a href="{% url 'menu' %}" class="md-nav-link">Menu</a>
+                <a href="{% url 'cart_detail' %}" class="md-cart-link" aria-label="Koszyk">
+                    <span class="md-cart-icon">🛒</span>
+                    <span>Koszyk</span>
+                    <span class="md-cart-count" id="nav-cart-count">{{ cart_total_qty|default:0 }}</span>
+                </a>
+            </nav>
+        </div>
     </header>
     <main>
         {% block content %}
