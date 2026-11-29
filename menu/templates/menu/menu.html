@@ -90,6 +90,15 @@
                 </h2>
                 <p class="md-card-desc">{{ dish.description|truncatechars:110 }}</p>
 
+                <div class="md-card-cart">
+                    <form method="POST" action="{% url 'cart_add' dish.pk %}" class="md-add-cart-form" data-dish-name="{{ dish.name }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="quantity" value="1">
+                        <button type="submit" class="btn btn-primary md-btn-add-cart">Dodaj do koszyka</button>
+                    </form>
+                    <span class="md-added-feedback" aria-live="polite"></span>
+                </div>
+
                 {% if can_manage_menu %}
                 <div class="md-card-actions">
                     <a href="{% url 'edit_dish' dish.pk %}" class="md-btn-sm md-btn-edit">Edytuj</a>
@@ -108,4 +117,56 @@
         {% endfor %}
     </div>
 </div>
+
+<div id="md-cart-toast" class="md-cart-toast" role="status" aria-live="polite"></div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const toast = document.getElementById("md-cart-toast");
+    const navCount = document.getElementById("nav-cart-count");
+    let toastTimer = null;
+
+    function showToast(text) {
+        if (!toast) return;
+        toast.textContent = text;
+        toast.classList.add("is-visible");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toast.classList.remove("is-visible");
+        }, 2400);
+    }
+
+    document.querySelectorAll(".md-add-cart-form").forEach((form) => {
+        form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const dishName = form.dataset.dishName || "Danie";
+            const feedback = form.parentElement.querySelector(".md-added-feedback");
+            const formData = new FormData(form);
+
+            try {
+                const resp = await fetch(form.action, {
+                    method: "POST",
+                    body: formData,
+                    headers: {
+                        "X-Requested-With": "XMLHttpRequest"
+                    }
+                });
+                if (!resp.ok) throw new Error("Request failed");
+
+                if (navCount) {
+                    const current = parseInt(navCount.textContent || "0", 10) || 0;
+                    navCount.textContent = current + 1;
+                }
+
+                if (feedback) {
+                    feedback.textContent = "✓ Dodano do koszyka";
+                }
+                showToast(`Dodano do koszyka: ${dishName}`);
+            } catch (err) {
+                form.submit();
+            }
+        });
+    });
+});
+</script>
 {% endblock %}

@@ -1,38 +1,82 @@
-<h1>Your Shopping Cart</h1>
+{% extends 'base.html' %}
 
-{% if cart %}
+{% block content %}
+<div class="md-cart-wrap">
+    <div class="md-cart-card">
+        <div class="md-cart-head">
+            <div>
+                <h1>Koszyk</h1>
+                <p>Zamówienie na wynos (Na wynos)</p>
+            </div>
+            <a href="{% url 'menu' %}" class="btn btn-outline">Continue Shopping</a>
+        </div>
 
-{% for item in cart %}
-<div>
-    <h3>{{ item.dish.name }}</h3>
+        {% if cart|length > 0 %}
+            <div class="md-cart-list">
+                {% for item in cart %}
+                <div class="md-cart-item">
+                    <div class="md-cart-media">
+                        {% if item.dish.image %}
+                            <img src="{{ item.dish.image.url }}" alt="{{ item.dish.name }}" class="md-cart-img">
+                        {% else %}
+                            <div class="md-cart-noimg">Brak zdjęcia</div>
+                        {% endif %}
+                    </div>
 
-    <p>Price: {{ item.dish.price }} PLN</p>
+                    <div class="md-cart-info">
+                        <h2 class="md-cart-title">{{ item.dish.name }}</h2>
+                        <p class="md-cart-unit">Cena: <strong>{{ item.dish.price }} zł</strong></p>
 
-    <form method="post" action="{% url 'cart_update' item.dish.id %}">
-        {% csrf_token %}
-        <label>Quantity:</label>
-        <input type="number" name="quantity" value="{{ item.quantity }}" min="1">
-        <button type="submit">Update</button>
-    </form>
+                        <div class="md-cart-qty-row">
+                            <form method="post" action="{% url 'cart_update' item.dish.id %}" class="md-qty-step-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="quantity" value="{{ item.quantity|add:'-1' }}">
+                                <button type="submit" class="md-qty-btn" aria-label="Zmniejsz ilość">−</button>
+                            </form>
 
-    <p>Subtotal: {{ item.total_price }} PLN</p>
+                            <span class="md-qty-value">{{ item.quantity }}</span>
 
-    <form method="post" action="{% url 'cart_remove' item.dish.id %}">
-        {% csrf_token %}
-        <button type="submit">Remove</button>
-    </form>
+                            <form method="post" action="{% url 'cart_update' item.dish.id %}" class="md-qty-step-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="quantity" value="{{ item.quantity|add:'1' }}">
+                                <button type="submit" class="md-qty-btn" aria-label="Zwiększ ilość">+</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="md-cart-side">
+                        <div class="md-cart-subtotal">
+                            <span>Suma:</span>
+                            <strong>{{ item.total_price }} zł</strong>
+                        </div>
+
+                        <form method="post" action="{% url 'cart_remove' item.dish.id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="md-btn-sm md-btn-del">Usuń</button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="md-cart-summary">
+                <div class="md-cart-total">
+                    <span>Razem:</span>
+                    <strong>{{ cart.get_total_price }} zł</strong>
+                </div>
+                <div class="md-cart-actions">
+                    <a href="{% url 'menu' %}" class="btn btn-outline">Continue Shopping</a>
+                    <a href="{% url 'checkout' %}" class="btn btn-primary">Checkout</a>
+                </div>
+            </div>
+        {% else %}
+            <div class="md-cart-empty">
+                <div class="md-cart-empty-icon">🛒</div>
+                <h2>Twój koszyk jest pusty</h2>
+                <p>Dodaj dania z menu, aby przejść do zamówienia na wynos.</p>
+                <a href="{% url 'menu' %}" class="btn btn-primary">Przejdź do menu</a>
+            </div>
+        {% endif %}
+    </div>
 </div>
-
-<hr>
-{% endfor %}
-
-<h2>Total: {{ cart.get_total_price }} PLN</h2>
-
-<a href="{% url 'menu' %}">Continue Shopping</a>
-
-{% else %}
-
-<p>Your cart is empty.</p>
-<a href="{% url 'menu' %}">Go to Menu</a>
-
-{% endif %}
+{% endblock %}
