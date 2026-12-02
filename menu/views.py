@@ -1,10 +1,10 @@
 
-from decimal import Decimal, InvalidOperation
-from functools import wraps
+
+
 
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+
+from accounts.decorators import role_required, user_has_role
 from django.db.models import Q
 
 from .models import Dish, Category
@@ -12,20 +12,7 @@ from .forms import DishForm, CategoryForm
 
 
 
-def menu_manager_required(view_func):
-    @wraps(view_func)
-    @login_required
-    def wrapper(request, *args, **kwargs):
-        if not (
-            request.user.is_superuser
-            or request.user.is_staff
-            or request.user.role == 'manager'
-        ):
-            raise PermissionDenied
 
-        return view_func(request, *args, **kwargs)
-
-    return wrapper
 
 
 def menu_page(request):
@@ -51,9 +38,7 @@ def menu_page(request):
     if max_price:
         dishes = dishes.filter(price__lte=max_price)
 
-    can_manage_menu = request.user.is_authenticated and (
-        request.user.is_staff or request.user.is_superuser
-    )
+    can_manage_menu = user_has_role(request.user, 'manager')
 
     context = {
         "dishes": dishes,
@@ -68,7 +53,7 @@ def menu_page(request):
     return render(request, "menu/menu.html", context)
 
 
-@menu_manager_required
+@role_required('manager')
 def add_dish(request):
     if request.method == 'POST':
         form = DishForm(request.POST, request.FILES)
@@ -82,7 +67,7 @@ def add_dish(request):
     return render(request, 'menu/dish_form.html', {'form': form})
 
 
-@menu_manager_required
+@role_required('manager')
 def edit_dish(request, pk):
     dish = get_object_or_404(Dish, pk=pk)
 
@@ -102,7 +87,7 @@ def edit_dish(request, pk):
     )
 
 
-@menu_manager_required
+@role_required('manager')
 def delete_dish(request, pk):
     dish = get_object_or_404(Dish, pk=pk)
 
@@ -117,7 +102,7 @@ def delete_dish(request, pk):
     )
 
 
-@menu_manager_required
+@role_required('manager')
 def add_category(request):
     if request.method == 'POST':
         form = CategoryForm(request.POST)
@@ -131,7 +116,7 @@ def add_category(request):
     return render(request, 'menu/category_form.html', {'form': form})
 
 
-@menu_manager_required
+@role_required('manager')
 def edit_category(request, pk):
     category = get_object_or_404(Category, pk=pk)
 
@@ -151,7 +136,7 @@ def edit_category(request, pk):
     )
 
 
-@menu_manager_required
+@role_required('manager')
 def delete_category(request, pk):
     category = get_object_or_404(Category, pk=pk)
 
@@ -180,6 +165,6 @@ def dish_detail(request, pk):
     dish = get_object_or_404(Dish.objects.select_related("category"), pk=pk)
     context = {
         "dish": dish,
-        "can_manage_menu": request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser),
+        "can_manage_menu": user_has_role(request.user, 'manager'),
     }
     return render(request, "menu/dish_detail.html", context)

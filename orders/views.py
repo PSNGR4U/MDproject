@@ -1,11 +1,11 @@
 
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-
+from accounts.decorators import role_required
 from cart.cart import Cart
-from .forms import OrderCreateForm
-from .models import Order, OrderItem
+from .forms import OrderCreateForm, OrderStatusForm
+from .models import Order, OrderItem, OrderNotification
 
 
 @login_required(login_url='login')
@@ -56,3 +56,88 @@ def checkout(request):
             'cart': cart,
         }
     )
+
+@login_required(login_url='login')
+def my_orders(request):
+    orders = Order.objects.filter(
+        user=request.user
+    ).order_by('-created_at')
+
+    return render(
+        request,
+        'orders/my_orders.html',
+        {'orders': orders}
+    )
+
+
+@login_required(login_url='login')
+def order_detail(request, pk):
+    order = get_object_or_404(
+        Order.objects.prefetch_related('items'),
+        pk=pk,
+        user=request.user
+    )
+
+    return render(
+        request,
+        'orders/order_detail.html',
+        {'order': order}
+    )
+
+@login_required(login_url='login')
+def notifications(request):
+    user_notifications = OrderNotification.objects.filter(
+        order__user=request.user
+    ).select_related(
+        'order'
+    ).order_by('-created_at')
+
+    user_notifications.filter(
+        is_read=False
+    ).update(is_read=True)
+
+    return render(
+        request,
+        'orders/notifications.html',
+        {'notifications': user_notifications}
+    )
+
+@role_required('manager', 'cook')
+def kitchen(request):
+    orders = Order.objects.prefetch_related(
+        'items'
+    ).select_related(
+        'user'
+    ).order_by('-created_at')
+
+    for order in orders:
+        order.status_form = OrderStatusForm(instance=order)
+
+    return render(
+        request,
+        'orders/kitchen.html',
+        {'orders': orders}
+    )
+
+@role_required('manager', 'cook')
+def update_order_status(request, pk):
+    if request.method != 'POST':
+        return redirect('kitchen')
+
+    order = get_object_or_404(Order, pk=pk)
+    old_status = order.status
+
+    form = OrderStatusForm(request.POST, instance=order)
+
+    if form.is_valid():
+        updated_order = form.save()
+
+        if (
+            updated_order.status == Order.Status.READY
+            and old_status != Order.Status.READY
+        ):
+            OrderNotification.objects.get_or_create(
+                order=updated_order
+            )
+
+    return redirect('kitchen')

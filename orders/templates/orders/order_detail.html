@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-order-wrap">
+    <div class="md-order-card">
+        <div class="md-order-header">
+            <span class="md-order-tag">Zamówienie • Na wynos</span>
+            <h1>Szczegóły zamówienia</h1>
+            <p class="md-order-number">
+                Numer zamówienia: <strong>#{{ order.id }}</strong>
+            </p>
+            <p>{{ order.created_at|date:"d.m.Y H:i" }}</p>
+        </div>
+
+        <div class="md-order-meta-grid">
+            <div class="md-order-box">
+                <h3>Dane klienta</h3>
+                <p><strong>Imię i nazwisko:</strong> {{ order.customer_name }}</p>
+                <p><strong>Telefon:</strong> {{ order.phone }}</p>
+                <p><strong>Forma odbioru:</strong> Na wynos</p>
+            </div>
+
+            <div class="md-order-box">
+                <h3>Status zamówienia</h3>
+                <p>
+                    <span class="md-status-pill">
+                        {{ order.get_status_display }}
+                    </span>
+                </p>
+                <p class="md-order-total-line">
+                    <strong>Razem:</strong> {{ order.total_price }} zł
+                </p>
+            </div>
+        </div>
+
+        <div class="md-order-items">
+            <h3>Zamówione pozycje</h3>
+
+            {% for item in order.items.all %}
+            <div class="md-order-item-row">
+                <div>
+                    <strong>{{ item.dish_name }}</strong>
+                    <div class="md-order-item-sub">
+                        {{ item.quantity }} × {{ item.unit_price }} zł
+                    </div>
+                </div>
+                <strong>{{ item.total_price }} zł</strong>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="md-form-actions">
+            <a href="{% url 'my_orders' %}" class="btn btn-primary">
+                Wróć do moich zamówień
+            </a>
+            <a href="{% url 'menu' %}" class="btn btn-outline">
+                Menu
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

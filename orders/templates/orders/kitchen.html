@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-order-wrap">
+    <div class="md-order-card">
+        <div class="md-order-header">
+            <h1>Kitchen Panel</h1>
+            <p>Manage restaurant orders</p>
+        </div>
+
+        {% for order in orders %}
+        <div class="md-order-items">
+            <div class="md-order-box">
+                <h3>
+                    Order #{{ order.id }}
+                    <span class="md-status-pill">
+                        {{ order.get_status_display }}
+                    </span>
+                </h3>
+
+                <form method="post" action="{% url 'update_order_status' order.id %}">
+                    {% csrf_token %}
+
+                    {{ order.status_form.status }}
+
+                    <button type="submit" class="btn btn-primary">
+                        Update status
+                    </button>
+                </form>
+
+                <p>
+                    <strong>Customer:</strong> {{ order.customer_name }}
+                </p>
+                <p>
+                    <strong>Phone:</strong> {{ order.phone }}
+                </p>
+                <p>
+                    <strong>Account:</strong> {{ order.user.username }}
+                </p>
+                <p>
+                    <strong>Date:</strong> {{ order.created_at|date:"d.m.Y H:i" }}
+                </p>
+
+                <h4>Ordered items</h4>
+
+                {% for item in order.items.all %}
+                <div class="md-order-item-row">
+                    <div>
+                        <strong>{{ item.dish_name }}</strong>
+                        <div class="md-order-item-sub">
+                            {{ item.quantity }} × {{ item.unit_price }} zł
+                        </div>
+                    </div>
+                    <strong>{{ item.total_price }} zł</strong>
+                </div>
+                {% endfor %}
+
+                <p class="md-order-total-line">
+                    <strong>Total: {{ order.total_price }} zł</strong>
+                </p>
+            </div>
+        </div>
+
+        {% empty %}
+        <p>No orders yet.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

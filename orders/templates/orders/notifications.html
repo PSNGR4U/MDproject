@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-order-wrap">
+    <div class="md-order-card">
+        <div class="md-order-header">
+            <h1>Notifications</h1>
+            <p>Your order updates</p>
+        </div>
+
+        {% for notification in notifications %}
+        <div class="md-order-box">
+            <h3>
+                Order #{{ notification.order.id }} is ready!
+            </h3>
+
+            <p>
+                Your order is ready for pickup.
+            </p>
+
+            <p>
+                <strong>Date:</strong>
+                {{ notification.created_at|date:"d.m.Y H:i" }}
+            </p>
+
+            <a href="{% url 'order_detail' notification.order.id %}" class="btn btn-primary">
+                View order
+            </a>
+        </div>
+        {% empty %}
+        <p>You don't have any notifications yet.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

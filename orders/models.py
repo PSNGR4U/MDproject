@@ -75,3 +75,16 @@ class OrderItem(models.Model):
     def total_price(self):
         return self.unit_price * self.quantity
 
+
+
+class OrderNotification(models.Model):
+    order = models.OneToOneField(
+        Order,
+        on_delete=models.CASCADE,
+        related_name='ready_notification'
+    )
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Ready notification for Order #{self.order.id}"
