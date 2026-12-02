@@ -37,3 +37,9 @@ class OrderCreateForm(forms.ModelForm):
             )
 
         return phone
+
+
+class OrderStatusForm(forms.ModelForm):
+    class Meta:
+        model = Order
+        fields = ['status']

@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-order-wrap">
+    <div class="md-order-card">
+        <div class="md-order-header">
+            <h1>Moje zamówienia</h1>
+            <p>Historia Twoich zamówień</p>
+        </div>
+
+        {% for order in orders %}
+        <div class="md-order-items">
+            <div class="md-order-item-row">
+                <div>
+                    <strong>Zamówienie #{{ order.id }}</strong>
+                    <div class="md-order-item-sub">
+                        {{ order.created_at|date:"d.m.Y H:i" }}
+                    </div>
+                    <div class="md-order-item-sub">
+                        Status: {{ order.get_status_display }}
+                    </div>
+                </div>
+
+                <div>
+                    <strong>{{ order.total_price }} zł</strong>
+                    <div>
+                        <a href="{% url 'order_detail' order.pk %}">
+                            Zobacz szczegóły →
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <p>Nie masz jeszcze żadnych zamówień.</p>
+        {% endfor %}
+
+        <div class="md-form-actions">
+            <a href="{% url 'menu' %}" class="btn btn-primary">
+                Wróć do menu
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
