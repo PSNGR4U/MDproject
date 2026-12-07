@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MDProject</title>
     {% load static %}
-    <link rel="stylesheet" href="{% static 'style.css' %}?v=9">
+    <link rel="stylesheet" href="{% static 'style.css' %}?v=10">
 </head>
 <body>
     <header class="md-header">
@@ -14,17 +14,14 @@
             <nav class="md-nav">
                 <a href="{% url 'menu' %}" class="md-nav-link">Menu</a>
                 {% if user.is_authenticated %}
-                <a href="{% url 'my_orders' %}" class="md-nav-link">
-                    Moje zamówienia
-                </a>
-                <a href="{% url 'notifications' %}" class="md-nav-link">
-                    Notifications
-                    {% if unread_notifications_count > 0 %}
-                    <span class="md-status-pill">
-                        {{ unread_notifications_count }}
-                    </span>
+                    <a href="{% url 'my_orders' %}" class="md-nav-link">Moje zamówienia</a>
+                    <a href="{% url 'notifications' %}" class="md-nav-link md-notif-link">
+                        <span>Notifications</span>
+                        <span class="md-nav-badge" id="nav-unread-count">{{ unread_notifications_count|default:0 }}</span>
+                    </a>
+                    {% if user.is_superuser or user.is_staff or user.role == 'cook' or user.role == 'manager' %}
+                        <a href="{% url 'kitchen' %}" class="md-nav-link md-kitchen-link">Kitchen Panel</a>
                     {% endif %}
-                </a>
                 {% endif %}
                 <a href="{% url 'cart_detail' %}" class="md-cart-link" aria-label="Koszyk">
                     <span class="md-cart-icon">🛒</span>

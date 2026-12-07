@@ -1,45 +1,47 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="md-order-wrap">
-    <div class="md-order-card">
-        <div class="md-order-header">
-            <h1>Moje zamówienia</h1>
-            <p>Historia Twoich zamówień</p>
-        </div>
-
-        {% for order in orders %}
-        <div class="md-order-items">
-            <div class="md-order-item-row">
-                <div>
-                    <strong>Zamówienie #{{ order.id }}</strong>
-                    <div class="md-order-item-sub">
-                        {{ order.created_at|date:"d.m.Y H:i" }}
-                    </div>
-                    <div class="md-order-item-sub">
-                        Status: {{ order.get_status_display }}
-                    </div>
-                </div>
-
-                <div>
-                    <strong>{{ order.total_price }} zł</strong>
-                    <div>
-                        <a href="{% url 'order_detail' order.pk %}">
-                            Zobacz szczegóły →
-                        </a>
-                    </div>
-                </div>
+<div class="md-orders-wrap">
+    <div class="md-orders-card">
+        <div class="md-section-head">
+            <div>
+                <h1>Moje zamówienia</h1>
+                <p>Historia Twoich zamówień na wynos</p>
             </div>
+            <a href="{% url 'menu' %}" class="btn btn-primary">Nowe zamówienie</a>
         </div>
-        {% empty %}
-        <p>Nie masz jeszcze żadnych zamówień.</p>
-        {% endfor %}
 
-        <div class="md-form-actions">
-            <a href="{% url 'menu' %}" class="btn btn-primary">
-                Wróć do menu
-            </a>
-        </div>
+        {% if orders %}
+            <div class="md-orders-list">
+                {% for order in orders %}
+                <div class="md-my-order-row">
+                    <div class="md-my-order-main">
+                        <div class="md-my-order-head">
+                            <span class="md-my-order-id">Zamówienie #{{ order.id }}</span>
+                            <span class="md-order-status-badge status-{{ order.status }}">
+                                {{ order.get_status_display }}
+                            </span>
+                        </div>
+                        <p class="md-my-order-date">
+                            Data: <strong>{{ order.created_at|date:"d.m.Y H:i" }}</strong>
+                        </p>
+                    </div>
+
+                    <div class="md-my-order-side">
+                        <strong class="md-my-order-total">{{ order.total_price }} zł</strong>
+                        <a href="{% url 'order_detail' order.pk %}" class="btn btn-outline">Zobacz szczegóły →</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="md-cart-empty">
+                <div class="md-cart-empty-icon">🧾</div>
+                <h2>Nie masz jeszcze żadnych zamówień</h2>
+                <p>Przejdź do menu, dodaj wybrane dania do koszyka i złóż pierwsze zamówienie na wynos.</p>
+                <a href="{% url 'menu' %}" class="btn btn-primary">Przejdź do menu</a>
+            </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

@@ -3,13 +3,15 @@
 {% block content %}
 <div class="md-order-wrap">
     <div class="md-order-card">
-        <div class="md-order-header">
-            <span class="md-order-tag">Zamówienie • Na wynos</span>
-            <h1>Szczegóły zamówienia</h1>
-            <p class="md-order-number">
-                Numer zamówienia: <strong>#{{ order.id }}</strong>
-            </p>
-            <p>{{ order.created_at|date:"d.m.Y H:i" }}</p>
+        <div class="md-section-head">
+            <div>
+                <span class="md-pickup-badge">Zamówienie • Na wynos</span>
+                <h1>Szczegóły zamówienia #{{ order.id }}</h1>
+                <p class="md-my-order-date">Data złożenia: {{ order.created_at|date:"d.m.Y H:i" }}</p>
+            </div>
+            <span class="md-order-status-badge status-{{ order.status }}">
+                {{ order.get_status_display }}
+            </span>
         </div>
 
         <div class="md-order-meta-grid">
@@ -21,28 +23,19 @@
             </div>
 
             <div class="md-order-box">
-                <h3>Status zamówienia</h3>
-                <p>
-                    <span class="md-status-pill">
-                        {{ order.get_status_display }}
-                    </span>
-                </p>
-                <p class="md-order-total-line">
-                    <strong>Razem:</strong> {{ order.total_price }} zł
-                </p>
+                <h3>Podsumowanie</h3>
+                <p><strong>Status:</strong> <span class="md-status-pill">{{ order.get_status_display }}</span></p>
+                <p class="md-order-total-line"><strong>Razem:</strong> {{ order.total_price }} zł</p>
             </div>
         </div>
 
         <div class="md-order-items">
             <h3>Zamówione pozycje</h3>
-
             {% for item in order.items.all %}
             <div class="md-order-item-row">
                 <div>
                     <strong>{{ item.dish_name }}</strong>
-                    <div class="md-order-item-sub">
-                        {{ item.quantity }} × {{ item.unit_price }} zł
-                    </div>
+                    <div class="md-order-item-sub">{{ item.quantity }} × {{ item.unit_price }} zł</div>
                 </div>
                 <strong>{{ item.total_price }} zł</strong>
             </div>
@@ -50,12 +43,8 @@
         </div>
 
         <div class="md-form-actions">
-            <a href="{% url 'my_orders' %}" class="btn btn-primary">
-                Wróć do moich zamówień
-            </a>
-            <a href="{% url 'menu' %}" class="btn btn-outline">
-                Menu
-            </a>
+            <a href="{% url 'my_orders' %}" class="btn btn-primary">Wróć do moich zamówień</a>
+            <a href="{% url 'menu' %}" class="btn btn-outline">Menu</a>
         </div>
     </div>
 </div>

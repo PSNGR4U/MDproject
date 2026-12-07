@@ -1,69 +1,74 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="md-order-wrap">
-    <div class="md-order-card">
-        <div class="md-order-header">
-            <h1>Kitchen Panel</h1>
-            <p>Manage restaurant orders</p>
+<div class="md-kitchen-wrap">
+    <div class="md-kitchen-card">
+        <div class="md-section-head">
+            <div>
+                <h1>Kitchen Panel</h1>
+                <p>Zarządzanie zamówieniami na kuchni i aktualizacja statusów</p>
+            </div>
+            <a href="{% url 'menu' %}" class="btn btn-outline">Wróć do menu</a>
         </div>
 
-        {% for order in orders %}
-        <div class="md-order-items">
-            <div class="md-order-box">
-                <h3>
-                    Order #{{ order.id }}
-                    <span class="md-status-pill">
-                        {{ order.get_status_display }}
-                    </span>
-                </h3>
+        {% if orders %}
+            <div class="md-kitchen-list">
+                {% for order in orders %}
+                <article class="md-kitchen-order" data-status="{{ order.status }}">
+                    <div class="md-kitchen-order-top">
+                        <div>
+                            <div class="md-kitchen-order-title-row">
+                                <h2>Zamówienie #{{ order.id }}</h2>
+                                <span class="md-order-status-badge status-{{ order.status }}">
+                                    {{ order.get_status_display }}
+                                </span>
+                                <span class="md-pickup-badge">Na wynos</span>
+                            </div>
+                            <p class="md-kitchen-meta">
+                                <strong>Data:</strong> {{ order.created_at|date:"d.m.Y H:i" }}
+                                &nbsp;•&nbsp;
+                                <strong>Klient:</strong> {{ order.customer_name }} ({{ order.user.username }})
+                                &nbsp;•&nbsp;
+                                <strong>Tel.:</strong> {{ order.phone }}
+                            </p>
+                        </div>
 
-                <form method="post" action="{% url 'update_order_status' order.id %}">
-                    {% csrf_token %}
-
-                    {{ order.status_form.status }}
-
-                    <button type="submit" class="btn btn-primary">
-                        Update status
-                    </button>
-                </form>
-
-                <p>
-                    <strong>Customer:</strong> {{ order.customer_name }}
-                </p>
-                <p>
-                    <strong>Phone:</strong> {{ order.phone }}
-                </p>
-                <p>
-                    <strong>Account:</strong> {{ order.user.username }}
-                </p>
-                <p>
-                    <strong>Date:</strong> {{ order.created_at|date:"d.m.Y H:i" }}
-                </p>
-
-                <h4>Ordered items</h4>
-
-                {% for item in order.items.all %}
-                <div class="md-order-item-row">
-                    <div>
-                        <strong>{{ item.dish_name }}</strong>
-                        <div class="md-order-item-sub">
-                            {{ item.quantity }} × {{ item.unit_price }} zł
+                        <div class="md-kitchen-total">
+                            <span>Suma:</span>
+                            <strong>{{ order.total_price }} zł</strong>
                         </div>
                     </div>
-                    <strong>{{ item.total_price }} zł</strong>
-                </div>
+
+                    <div class="md-kitchen-items">
+                        <h3>Zamówione dania:</h3>
+                        <ul class="md-kitchen-item-list">
+                            {% for item in order.items.all %}
+                            <li>
+                                <span><strong>{{ item.quantity }} ×</strong> {{ item.dish_name }} ({{ item.unit_price }} zł)</span>
+                                <span>{{ item.total_price }} zł</span>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    <form method="post" action="{% url 'update_order_status' order.id %}" class="md-status-form">
+                        {% csrf_token %}
+                        <div class="md-status-form-group">
+                            <label for="{{ order.status_form.status.id_for_label }}">Status zamówienia:</label>
+                            {{ order.status_form.status }}
+                        </div>
+                        <button type="submit" class="btn btn-primary">Update status</button>
+                    </form>
+                </article>
                 {% endfor %}
-
-                <p class="md-order-total-line">
-                    <strong>Total: {{ order.total_price }} zł</strong>
-                </p>
             </div>
-        </div>
-
-        {% empty %}
-        <p>No orders yet.</p>
-        {% endfor %}
+        {% else %}
+            <div class="md-cart-empty">
+                <div class="md-cart-empty-icon">🍳</div>
+                <h2>Brak zamówień</h2>
+                <p>Nie ma jeszcze żadnych zamówień w systemie.</p>
+            </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

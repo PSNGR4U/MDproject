@@ -1,35 +1,43 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="md-order-wrap">
-    <div class="md-order-card">
-        <div class="md-order-header">
-            <h1>Notifications</h1>
-            <p>Your order updates</p>
+<div class="md-notif-wrap">
+    <div class="md-notif-card">
+        <div class="md-section-head">
+            <div>
+                <h1>Notifications</h1>
+                <p>Powiadomienia o statusie Twoich zamówień</p>
+            </div>
+            <a href="{% url 'my_orders' %}" class="btn btn-outline">Moje zamówienia</a>
         </div>
 
-        {% for notification in notifications %}
-        <div class="md-order-box">
-            <h3>
-                Order #{{ notification.order.id }} is ready!
-            </h3>
+        {% if notifications %}
+            <div class="md-notif-list">
+                {% for notification in notifications %}
+                <article class="md-notif-item {% if not notification.is_read %}is-unread{% endif %}">
+                    <div class="md-notif-body">
+                        <div class="md-notif-top-line">
+                            <span class="md-notif-pill-unread">Gotowe</span>
+                            <span class="md-notif-date">{{ notification.created_at|date:"d.m.Y H:i" }}</span>
+                        </div>
+                        <p class="md-notif-msg">Zamówienie #{{ notification.order.id }} jest gotowe do odbioru!</p>
+                        <p class="md-notif-sub">Status: {{ notification.order.get_status_display }} • Suma: {{ notification.order.total_price }} zł</p>
+                    </div>
 
-            <p>
-                Your order is ready for pickup.
-            </p>
-
-            <p>
-                <strong>Date:</strong>
-                {{ notification.created_at|date:"d.m.Y H:i" }}
-            </p>
-
-            <a href="{% url 'order_detail' notification.order.id %}" class="btn btn-primary">
-                View order
-            </a>
-        </div>
-        {% empty %}
-        <p>You don't have any notifications yet.</p>
-        {% endfor %}
+                    <div class="md-notif-actions">
+                        <a href="{% url 'order_detail' notification.order.id %}" class="btn btn-primary">View order</a>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="md-cart-empty">
+                <div class="md-cart-empty-icon">🔔</div>
+                <h2>Brak powiadomień</h2>
+                <p>Gdy Twoje zamówienie będzie gotowe do odbioru, pojawi się tutaj powiadomienie.</p>
+                <a href="{% url 'menu' %}" class="btn btn-primary">Przejdź do menu</a>
+            </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}
