@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-kitchen-wrap">
+    <div class="md-kitchen-card">
+        <div class="md-section-head">
+            <div>
+                <h1>Kitchen Panel</h1>
+                <p>Zarządzanie zamówieniami na kuchni i aktualizacja statusów</p>
+            </div>
+            <a href="{% url 'menu' %}" class="btn btn-outline">Wróć do menu</a>
+        </div>
+
+        <div class="md-kitchen-filters">
+            <a href="{% url 'kitchen_panel' %}" class="md-filter-chip {% if not status_filter %}is-active{% endif %}">
+                Wszystkie
+            </a>
+            {% for code, label in status_choices %}
+                <a href="{% url 'kitchen_panel' %}?status={{ code }}"
+                   class="md-filter-chip {% if status_filter == code %}is-active{% endif %}">
+                    {{ label }}
+                </a>
+            {% endfor %}
+        </div>
+
+        {% if orders %}
+            <div class="md-kitchen-list">
+                {% for order in orders %}
+                <article class="md-kitchen-order" data-status="{{ order.status }}">
+                    <div class="md-kitchen-order-top">
+                        <div>
+                            <div class="md-kitchen-order-title-row">
+                                <h2>Zamówienie #{{ order.id }}</h2>
+                                <span class="md-order-status-badge status-{{ order.status }}">
+                                    {{ order.get_status_display }}
+                                </span>
+                                <span class="md-pickup-badge">Na wynos</span>
+                            </div>
+                            <p class="md-kitchen-meta">
+                                <strong>Data:</strong> {{ order.created_at|date:"d.m.Y H:i" }}
+                                &nbsp;•&nbsp;
+                                <strong>Klient:</strong> {{ order.customer_name }}
+                                &nbsp;•&nbsp;
+                                <strong>Tel.:</strong> {{ order.phone }}
+                            </p>
+                        </div>
+
+                        <div class="md-kitchen-total">
+                            <span>Suma:</span>
+                            <strong>{{ order.total_price }} zł</strong>
+                        </div>
+                    </div>
+
+                    <div class="md-kitchen-items">
+                        <h3>Zamówione dania:</h3>
+                        <ul class="md-kitchen-item-list">
+                            {% for item in order.items.all %}
+                            <li>
+                                <span><strong>{{ item.quantity }} ×</strong> {{ item.dish_name }}</span>
+                                <span>{{ item.total_price }} zł</span>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    <form method="post" action="{% url 'update_order_status' order.id %}" class="md-status-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+
+                        <div class="md-status-form-group">
+                            <label for="status-{{ order.id }}">Status zamówienia:</label>
+                            <select name="status" id="status-{{ order.id }}" class="md-status-select">
+                                {% for code, label in status_choices %}
+                                    <option value="{{ code }}" {% if order.status == code %}selected{% endif %}>
+                                        {{ label }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">Update status</button>
+                        <a href="{% url 'order_detail' order.id %}" class="btn btn-outline">Szczegóły</a>
+                    </form>
+                </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="md-cart-empty">
+                <div class="md-cart-empty-icon">🍳</div>
+                <h2>Brak zamówień</h2>
+                <p>Dla wybranego filtra statusu nie ma obecnie żadnych zamówień.</p>
+                {% if status_filter %}
+                    <a href="{% url 'kitchen_panel' %}" class="btn btn-primary">Pokaż wszystkie zamówienia</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

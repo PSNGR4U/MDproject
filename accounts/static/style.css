@@ -1423,3 +1423,255 @@ header.md-header {
     padding: 8px 12px;
     margin: 4px 0 0;
     list-style: none;
+}
+
+/* === NAVIGATION BADGES, KITCHEN PANEL, MY ORDERS & NOTIFICATIONS === */
+.md-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.md-nav-badge {
+    background: var(--md-terracotta);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.md-kitchen-link {
+    background: rgba(250, 246, 239, 0.14);
+    border: 1px solid rgba(250, 246, 239, 0.35);
+}
+
+.md-kitchen-link:hover {
+    background: rgba(250, 246, 239, 0.24);
+}
+
+.md-kitchen-wrap,
+.md-orders-wrap,
+.md-notif-wrap {
+    align-self: stretch;
+    flex: 1 0 auto;
+    max-width: 1040px;
+    width: 100%;
+    margin: 28px auto;
+    padding: 0 16px;
+    box-sizing: border-box;
+}
+
+.md-kitchen-card,
+.md-orders-card,
+.md-notif-card {
+    background: var(--md-cream);
+    border: 1px solid var(--md-border);
+    border-radius: 16px;
+    padding: 26px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
+    color: var(--md-text);
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* Status badges */
+.md-order-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    border: 1px solid transparent;
+}
+
+.status-pending {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: #f59e0b;
+}
+
+.status-preparing {
+    background: #ffedd5;
+    color: var(--md-terracotta-dark);
+    border-color: var(--md-terracotta);
+}
+
+.status-ready {
+    background: #dcfce7;
+    color: var(--md-green-dark);
+    border-color: var(--md-green);
+}
+
+.status-completed {
+    background: #e2e8f0;
+    color: #1e293b;
+    border-color: #94a3b8;
+}
+
+.status-cancelled {
+    background: #fee2e2;
+    color: #991b1b;
+    border-color: #ef4444;
+}
+
+/* Kitchen Panel */
+.md-kitchen-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.md-filter-chip {
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: var(--md-green);
+    border: 1px solid var(--md-border);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.md-filter-chip:hover {
+    background: var(--md-cream-soft);
+}
+
+.md-filter-chip.is-active {
+    background: var(--md-green);
+    color: var(--md-cream);
+    border-color: var(--md-green);
+}
+
+.md-kitchen-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.md-kitchen-order {
+    background: #ffffff;
+    border: 1px solid var(--md-border);
+    border-left: 5px solid var(--md-green);
+    border-radius: 12px;
+    padding: 18px;
+}
+
+.md-kitchen-order[data-status="pending"] {
+    border-left-color: #f59e0b;
+}
+
+.md-kitchen-order[data-status="preparing"] {
+    border-left-color: var(--md-terracotta);
+}
+
+.md-kitchen-order[data-status="ready"] {
+    border-left-color: #16a34a;
+}
+
+.md-kitchen-order[data-status="cancelled"] {
+    border-left-color: #dc2626;
+}
+
+.md-kitchen-order-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--md-cream-soft);
+}
+
+.md-kitchen-order-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.md-kitchen-order-title-row h2 {
+    margin: 0;
+    font-size: 19px;
+    color: var(--md-green);
+}
+
+.md-kitchen-meta {
+    margin: 8px 0 0;
+    font-size: 14px;
+    color: var(--md-muted);
+}
+
+.md-kitchen-total {
+    text-align: right;
+    font-size: 15px;
+}
+
+.md-kitchen-total strong {
+    display: block;
+    font-size: 20px;
+    color: var(--md-terracotta);
+}
+
+.md-kitchen-items {
+    margin-top: 12px;
+}
+
+.md-kitchen-items h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: var(--md-muted);
+}
+
+.md-kitchen-item-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.md-kitchen-item-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--md-cream);
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.md-status-form {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--md-cream-soft);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.md-status-form-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.md-status-form-group label {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--md-text);
+}
+
+.md

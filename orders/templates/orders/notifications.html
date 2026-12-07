@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-notif-wrap">
+    <div class="md-notif-card">
+        <div class="md-section-head">
+            <div>
+                <h1>Notifications</h1>
+                <p>Powiadomienia o statusie Twoich zamówień</p>
+            </div>
+            <div class="md-notif-head-actions">
+                {% if unread_notifications_count > 0 %}
+                <form method="post" action="{% url 'mark_notifications_read' %}" class="md-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline">Oznacz wszystkie jako przeczytane</button>
+                </form>
+                {% endif %}
+                <a href="{% url 'my_orders' %}" class="btn btn-primary">My Orders</a>
+            </div>
+        </div>
+
+        {% if notifications %}
+            <div class="md-notif-list">
+                {% for notif in notifications %}
+                <article class="md-notif-item {% if not notif.is_read %}is-unread{% endif %}">
+                    <div class="md-notif-body">
+                        <div class="md-notif-top-line">
+                            {% if not notif.is_read %}
+                                <span class="md-notif-pill-unread">Nowe</span>
+                            {% else %}
+                                <span class="md-notif-pill-read">Przeczytane</span>
+                            {% endif %}
+                            <span class="md-notif-date">{{ notif.created_at|date:"d.m.Y H:i" }}</span>
+                        </div>
+                        <p class="md-notif-msg">{{ notif.message }}</p>
+                        <p class="md-notif-sub">Zamówienie #{{ notif.order_id }} • Status: {{ notif.order.get_status_display }}</p>
+                    </div>
+
+                    <div class="md-notif-actions">
+                        <a href="{% url 'order_detail' notif.order_id %}" class="btn btn-primary">View order</a>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="md-cart-empty">
+                <div class="md-cart-empty-icon">🔔</div>
+                <h2>Brak powiadomień</h2>
+                <p>Gdy Twoje zamówienie będzie gotowe do odbioru, pojawi się tutaj powiadomienie.</p>
+                <a href="{% url 'menu' %}" class="btn btn-primary">Przejdź do menu</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
