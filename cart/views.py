@@ -59,7 +59,7 @@ def cart_update(request, dish_id):
                 quantity=quantity,
                 override_quantity=True,
             )
-        else:
+        elif quantity == 0:
             cart.remove(dish)
 
     return redirect('cart_detail')
