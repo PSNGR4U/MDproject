@@ -119,6 +119,8 @@ def kitchen(request):
         {'orders': orders}
     )
 
+
+
 @role_required('manager', 'cook')
 def update_order_status(request, pk):
     if request.method != 'POST':
@@ -130,14 +132,38 @@ def update_order_status(request, pk):
     form = OrderStatusForm(request.POST, instance=order)
 
     if form.is_valid():
-        updated_order = form.save()
+        new_status = form.cleaned_data['status']
 
-        if (
-            updated_order.status == Order.Status.READY
-            and old_status != Order.Status.READY
-        ):
-            OrderNotification.objects.get_or_create(
-                order=updated_order
+        allowed_transitions = {
+            Order.Status.PENDING: [Order.Status.PREPARING],
+            Order.Status.PREPARING: [Order.Status.READY],
+            Order.Status.READY: [],
+        }
+
+        is_manager = (
+            request.user.role == 'manager'
+            or request.user.is_superuser
+        )
+
+        if is_manager:
+            allowed_transitions[Order.Status.PENDING].append(
+                Order.Status.CANCELLED
             )
+            allowed_transitions[Order.Status.PREPARING].append(
+                Order.Status.CANCELLED
+            )
+            allowed_transitions[Order.Status.READY].extend([
+                Order.Status.COMPLETED,
+                Order.Status.CANCELLED,
+            ])
+
+        if new_status in allowed_transitions.get(old_status, []):
+            order.status = new_status
+            order.save(update_fields=['status'])
+
+            if new_status == Order.Status.READY:
+                OrderNotification.objects.get_or_create(
+                    order=order
+                )
 
     return redirect('kitchen')

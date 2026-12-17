@@ -61,7 +61,8 @@ class OrderItem(models.Model):
 
     unit_price = models.DecimalField(
         max_digits=7,
-        decimal_places=2
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))]
     )
 
     quantity = models.PositiveIntegerField(
@@ -75,8 +76,17 @@ class OrderItem(models.Model):
     def total_price(self):
         return self.unit_price * self.quantity
 
-
-
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(quantity__gte=1),
+                name='order_item_quantity_min_1'
+            ),
+            models.CheckConstraint(
+                check=models.Q(unit_price__gt=0),
+                name='order_item_price_positive'
+            ),
+        ]
 class OrderNotification(models.Model):
     order = models.OneToOneField(
         Order,

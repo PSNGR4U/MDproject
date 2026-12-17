@@ -4,15 +4,16 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 
 
+
 def user_has_role(user, *roles):
     if not user.is_authenticated:
         return False
 
     return (
         user.is_superuser
-        or user.is_staff
         or user.role in roles
     )
+
 
 
 def role_required(*roles):

@@ -1,13 +1,14 @@
 
 from decimal import Decimal
-
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from orders.models import OrderNotification
 from menu.models import Category, Dish
 from .models import Order, OrderItem
-
+from unittest.mock import patch
+from django.db import IntegrityError, transaction
 
 User = get_user_model()
 
@@ -111,6 +112,223 @@ class CheckoutTests(TestCase):
             response,
             '/login/?next=/orders/checkout/'
         )
+
+
+    def test_empty_cart_redirects_to_cart(self):
+        session = self.client.session
+        session['cart'] = {}
+        session.save()
+
+        response = self.client.get(reverse('checkout'))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse('cart_detail'))
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_invalid_form_preserves_cart(self):
+        response = self.client.post(
+            reverse('checkout'),
+            {
+                'customer_name': 'Test Client',
+                'phone': 'abc',
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Order.objects.count(), 0)
+
+        session = self.client.session
+        self.assertIn('cart', session)
+        self.assertEqual(
+            session['cart'][str(self.dish.id)]['quantity'],
+            2,
+        )
+
+    def test_second_submission_does_not_create_duplicate_order(self):
+        data = {
+            'customer_name': 'Test Client',
+            'phone': '+48 123 456 789',
+        }
+
+        first_response = self.client.post(
+            reverse('checkout'),
+            data,
+        )
+
+        second_response = self.client.post(
+            reverse('checkout'),
+            data,
+        )
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertEqual(second_response.status_code, 302)
+        self.assertEqual(Order.objects.count(), 1)
+        self.assertEqual(OrderItem.objects.count(), 1)
+
+    def test_order_creation_rolls_back_if_item_creation_fails(self):
+        with patch(
+            'orders.views.OrderItem.objects.create',
+            side_effect=Exception('Test database error'),
+        ):
+            with self.assertRaises(Exception):
+                self.client.post(
+                    reverse('checkout'),
+                    {
+                        'customer_name': 'Test Client',
+                        'phone': '+48 123 456 789',
+                    }
+                )
+
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(OrderItem.objects.count(), 0)
+
+        session = self.client.session
+        self.assertIn('cart', session)
+        self.assertEqual(
+            session['cart'][str(self.dish.id)]['quantity'],
+            2,
+        )
+
+
+
+class OrderIntegrityTests(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='orderintegrity',
+            password='testpassword123'
+        )
+
+        self.category = Category.objects.create(name='Pizza')
+
+        self.dish = Dish.objects.create(
+            name='Margherita',
+            description='Classic pizza',
+            price=Decimal('35.00'),
+            category=self.category
+        )
+
+        self.order = Order.objects.create(
+            user=self.user,
+            customer_name='Test Client',
+            phone='+48 123 456 789'
+        )
+
+        self.item = OrderItem.objects.create(
+            order=self.order,
+            dish=self.dish,
+            dish_name=self.dish.name,
+            unit_price=self.dish.price,
+            quantity=2
+        )
+
+    def test_total_price_is_calculated_correctly(self):
+        self.assertEqual(
+            self.item.total_price,
+            Decimal('70.00')
+        )
+        self.assertEqual(
+            self.order.total_price,
+            Decimal('70.00')
+        )
+
+    def test_order_keeps_original_price_after_dish_price_change(self):
+        self.dish.price = Decimal('45.00')
+        self.dish.save()
+
+        self.item.refresh_from_db()
+
+        self.assertEqual(
+            self.item.unit_price,
+            Decimal('35.00')
+        )
+        self.assertEqual(
+            self.order.total_price,
+            Decimal('70.00')
+        )
+
+    def test_order_keeps_item_data_after_dish_deletion(self):
+        self.dish.delete()
+
+        self.item.refresh_from_db()
+
+        self.assertIsNone(self.item.dish)
+        self.assertEqual(self.item.dish_name, 'Margherita')
+        self.assertEqual(self.item.unit_price, Decimal('35.00'))
+        self.assertEqual(self.order.total_price, Decimal('70.00'))
+
+    def test_order_total_price_with_multiple_items(self):
+        OrderItem.objects.create(
+            order=self.order,
+            dish=self.dish,
+            dish_name='Margherita',
+            unit_price=Decimal('35.00'),
+            quantity=1
+        )
+
+        self.assertEqual(
+            self.order.total_price,
+            Decimal('105.00')
+        )
+
+    def test_zero_quantity_fails_validation(self):
+        item = OrderItem(
+            order=self.order,
+            dish=self.dish,
+            dish_name='Margherita',
+            unit_price=Decimal('35.00'),
+            quantity=0
+        )
+
+        with self.assertRaises(ValidationError):
+            item.full_clean()
+
+    def test_negative_price_fails_validation(self):
+        item = OrderItem(
+            order=self.order,
+            dish=self.dish,
+            dish_name='Margherita',
+            unit_price=Decimal('-10.00'),
+            quantity=1
+        )
+
+        with self.assertRaises(ValidationError):
+            item.full_clean()
+
+
+    def test_negative_price_fails_validation(self):
+        item = OrderItem(
+            order=self.order,
+            dish=self.dish,
+            dish_name='Margherita',
+            unit_price=Decimal('-10.00'),
+            quantity=1
+        )
+
+        with self.assertRaises(ValidationError):
+            item.full_clean()
+
+    def test_database_rejects_zero_quantity(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                OrderItem.objects.create(
+                    order=self.order,
+                    dish=self.dish,
+                    dish_name='Margherita',
+                    unit_price=Decimal('35.00'),
+                    quantity=0
+                )
+
+    def test_database_rejects_negative_price(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                OrderItem.objects.create(
+                    order=self.order,
+                    dish=self.dish,
+                    dish_name='Margherita',
+                    unit_price=Decimal('-10.00'),
+                    quantity=1
+                )
 
 
 
@@ -278,8 +496,16 @@ class KitchenTests(TestCase):
         self.assertEqual(self.order.status, Order.Status.PENDING)
 
 
+
     def test_manager_can_update_order_status(self):
         self.client.force_login(self.manager)
+
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.PREPARING}
+        )
+
 
         response = self.client.post(
             reverse('update_order_status', args=[self.order.id]),
@@ -290,6 +516,7 @@ class KitchenTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.order.status, Order.Status.READY)
+
 
 
     def test_anonymous_user_cannot_open_kitchen(self):
@@ -322,8 +549,16 @@ class KitchenTests(TestCase):
         self.assertIn('status_form', response.context['orders'][0].__dict__)
 
 
+
     def test_notification_is_created_when_order_becomes_ready(self):
         self.client.force_login(self.cook)
+
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.PREPARING}
+        )
+
 
         self.client.post(
             reverse('update_order_status', args=[self.order.id]),
@@ -346,6 +581,71 @@ class KitchenTests(TestCase):
         self.assertFalse(
             OrderNotification.objects.filter(order=self.order).exists()
         )
+
+
+    def test_cook_cannot_complete_order(self):
+        self.client.force_login(self.cook)
+
+        self.order.status = Order.Status.READY
+        self.order.save()
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.COMPLETED}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.READY)
+
+    def test_cook_cannot_cancel_order(self):
+        self.client.force_login(self.cook)
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.CANCELLED}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING)
+
+    def test_manager_can_cancel_order(self):
+        self.client.force_login(self.manager)
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.CANCELLED}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+
+    def test_manager_can_complete_ready_order(self):
+        self.client.force_login(self.manager)
+
+        self.order.status = Order.Status.READY
+        self.order.save()
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.COMPLETED}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+
+    def test_completed_order_cannot_change_status(self):
+        self.client.force_login(self.manager)
+
+        self.order.status = Order.Status.COMPLETED
+        self.order.save()
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.PREPARING}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
 
 
 
@@ -392,11 +692,11 @@ class NotificationsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            f'Order #{self.order.id} is ready!'
+            f'Zamówienie #{self.order.id} jest gotowe do odbioru!'
         )
         self.assertNotContains(
             response,
-            f'Order #{self.other_order.id} is ready!'
+            f'Zamówienie #{self.other_order.id} jest gotowe do odbioru!'
         )
 
     def test_opening_notifications_marks_them_as_read(self):
@@ -415,3 +715,39 @@ class NotificationsTests(TestCase):
             response,
             '/login/?next=/orders/notifications/'
         )
+
+
+    def test_opening_notifications_does_not_mark_other_users_notifications_as_read(self):
+        self.client.force_login(self.user)
+
+        self.client.get(reverse('notifications'))
+
+        self.other_notification.refresh_from_db()
+
+        self.assertFalse(self.other_notification.is_read)
+
+    def test_read_notification_stays_read_after_reopening_page(self):
+        self.client.force_login(self.user)
+
+        self.client.get(reverse('notifications'))
+
+        self.notification.refresh_from_db()
+        self.assertTrue(self.notification.is_read)
+
+        self.client.get(reverse('notifications'))
+
+        self.notification.refresh_from_db()
+        self.assertTrue(self.notification.is_read)
+
+    def test_user_without_notifications_sees_empty_page(self):
+        new_user = User.objects.create_user(
+            username='empty_notifications_user',
+            password='testpassword123'
+        )
+
+        self.client.force_login(new_user)
+
+        response = self.client.get(reverse('notifications'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context['notifications']), 0)
