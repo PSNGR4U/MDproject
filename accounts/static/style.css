@@ -1784,3 +1784,24 @@ header.md-header {
         justify-content: space-between;
     }
 }
+
+/* === RESERVATION FORM === */
+.md-styled-form input[type="date"],
+.md-styled-form input[type="time"] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--md-border);
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--md-text);
+    background: #ffffff;
+    box-sizing: border-box;
+}
+
+.md-styled-form input[type="date"]:focus,
+.md-styled-form input[type="time"]:focus {
+    outline: none;
+    border-color: var(--md-green);
+    box-shadow: 0 0 0 3px rgba(31, 77, 54, 0.15);
+}

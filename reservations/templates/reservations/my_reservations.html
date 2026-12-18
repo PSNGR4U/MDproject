@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-orders-wrap">
+    <div class="md-orders-card">
+        <div class="md-section-head">
+            <div>
+                <h1>My Reservations</h1>
+                <p>Your table reservation history</p>
+            </div>
+
+            <a href="{% url 'create_reservation' %}" class="btn btn-primary">
+                Book a Table
+            </a>
+        </div>
+
+        {% if reservations %}
+        <div class="md-orders-list">
+            {% for reservation in reservations %}
+            <div class="md-my-order-row">
+                <div class="md-my-order-main">
+                    <div class="md-my-order-head">
+                        <span class="md-my-order-id">
+                            Reservation #{{ reservation.id }}
+                        </span>
+
+                        <span class="md-order-status-badge status-{{ reservation.status }}">
+                            {{ reservation.get_status_display }}
+                        </span>
+                    </div>
+
+                    <p class="md-my-order-date">
+                        Date:
+                        <strong>{{ reservation.reservation_date|date:"d.m.Y" }}</strong>
+                    </p>
+
+                    <p class="md-my-order-date">
+                        Time:
+                        <strong>{{ reservation.reservation_time|time:"H:i" }}</strong>
+                    </p>
+
+                    <p class="md-my-order-date">
+                        Guests:
+                        <strong>{{ reservation.guests_count }}</strong>
+                    </p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="md-cart-empty">
+            <div class="md-cart-empty-icon">📅</div>
+            <h2>You have no reservations yet</h2>
+            <p>Book a table to enjoy your time at our restaurant.</p>
+
+            <a href="{% url 'create_reservation' %}" class="btn btn-primary">
+                Book a Table
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
