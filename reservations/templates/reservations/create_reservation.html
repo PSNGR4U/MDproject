@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="md-form-wrap">
+    <div class="md-form-card">
+        <div class="md-form-head">
+            <h1>Table Reservation</h1>
+            <p>Fill in the form to book a table at our restaurant.</p>
+        </div>
+
+        {% if form.non_field_errors %}
+        <div class="md-form-errors">
+            {{ form.non_field_errors }}
+        </div>
+        {% endif %}
+
+        <form method="post" class="md-styled-form">
+            {% csrf_token %}
+
+            <div class="md-field-group">
+                <label for="{{ form.customer_name.id_for_label }}">
+                    Customer Name
+                </label>
+                {{ form.customer_name }}
+                {% if form.customer_name.errors %}
+                <div class="md-field-error">
+                    {{ form.customer_name.errors }}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="md-field-group">
+                <label for="{{ form.phone.id_for_label }}">
+                    Phone Number
+                </label>
+                {{ form.phone }}
+                {% if form.phone.errors %}
+                <div class="md-field-error">
+                    {{ form.phone.errors }}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="md-field-group">
+                <label for="{{ form.reservation_date.id_for_label }}">
+                    Reservation Date
+                </label>
+                {{ form.reservation_date }}
+                {% if form.reservation_date.errors %}
+                <div class="md-field-error">
+                    {{ form.reservation_date.errors }}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="md-field-group">
+                <label for="{{ form.reservation_time.id_for_label }}">
+                    Reservation Time
+                </label>
+                {{ form.reservation_time }}
+                {% if form.reservation_time.errors %}
+                <div class="md-field-error">
+                    {{ form.reservation_time.errors }}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="md-field-group">
+                <label for="{{ form.guests_count.id_for_label }}">
+                    Number of Guests
+                </label>
+                {{ form.guests_count }}
+                {% if form.guests_count.errors %}
+                <div class="md-field-error">
+                    {{ form.guests_count.errors }}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="md-form-actions">
+                <button type="submit" class="btn btn-primary">
+                    Book a Table
+                </button>
+
+                <a href="{% url 'my_reservations' %}" class="btn btn-outline">
+                    My Reservations
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'menu',
     'cart',
     'orders',
+    'reservations',
 ]
 
 MIDDLEWARE = [

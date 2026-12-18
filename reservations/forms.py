@@ -1,0 +1,62 @@
+
+from django import forms
+from django.utils import timezone
+
+from .models import Reservation
+
+
+class ReservationForm(forms.ModelForm):
+    class Meta:
+        model = Reservation
+        fields = [
+            "customer_name",
+            "phone",
+            "reservation_date",
+            "reservation_time",
+            "guests_count",
+        ]
+
+        widgets = {
+            "reservation_date": forms.DateInput(
+                attrs={"type": "date"}
+            ),
+            "reservation_time": forms.TimeInput(
+                attrs={"type": "time"}
+            ),
+        }
+
+    def clean_customer_name(self):
+        name = self.cleaned_data["customer_name"].strip()
+
+        if not name:
+            raise forms.ValidationError("Name cannot be empty.")
+
+        return name
+
+    def clean_phone(self):
+        phone = self.cleaned_data["phone"].strip()
+
+        if not phone:
+            raise forms.ValidationError("Phone cannot be empty.")
+
+        return phone
+
+    def clean_reservation_date(self):
+        reservation_date = self.cleaned_data["reservation_date"]
+
+        if reservation_date < timezone.localdate():
+            raise forms.ValidationError(
+                "Reservation date cannot be in the past."
+            )
+
+        return reservation_date
+
+    def clean_guests_count(self):
+        guests_count = self.cleaned_data["guests_count"]
+
+        if guests_count < 1:
+            raise forms.ValidationError(
+                "At least one guest is required."
+            )
+
+        return guests_count

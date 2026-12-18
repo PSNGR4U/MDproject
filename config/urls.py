@@ -15,6 +15,7 @@ urlpatterns = [
     path('menu/', include('menu.urls')),
     path('cart/', include('cart.urls')),
     path('orders/', include('orders.urls')),
+    path('reservations/', include('reservations.urls')),
 ]
 
 if settings.DEBUG:
