@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-
+{% load tz %}
 {% block content %}
 <div class="md-orders-wrap">
     <div class="md-orders-card">
@@ -31,12 +31,12 @@
 
                     <p class="md-my-order-date">
                         Date:
-                        <strong>{{ reservation.reservation_date|date:"d.m.Y" }}</strong>
+                        <strong>{{ reservation.start_at|localtime|date:"d.m.Y" }}</strong>
                     </p>
 
                     <p class="md-my-order-date">
                         Time:
-                        <strong>{{ reservation.reservation_time|time:"H:i" }}</strong>
+                        <strong>{{ reservation.start_at|localtime|time:"H:i" }}</strong>
                     </p>
 
                     <p class="md-my-order-date">

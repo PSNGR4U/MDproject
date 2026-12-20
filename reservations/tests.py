@@ -1,28 +1,25 @@
 
-from datetime import date, time, timedelta
+from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
-
-from .forms import ReservationForm
-from .models import Reservation
-from accounts.models import User
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
+from .forms import ReservationForm
 from .models import Reservation
 
 
 class ReservationFormTests(TestCase):
 
     def get_valid_data(self):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+
         return {
             "customer_name": "John Smith",
             "phone": "+48123456789",
-            "reservation_date": (
-                timezone.localdate() + timedelta(days=1)
-            ),
-            "reservation_time": time(18, 30),
+            "reservation_date": tomorrow.isoformat(),
+            "reservation_time": "18:30",
             "guests_count": 2,
         }
 
@@ -35,7 +32,7 @@ class ReservationFormTests(TestCase):
         data = self.get_valid_data()
         data["reservation_date"] = (
             timezone.localdate() - timedelta(days=1)
-        )
+        ).isoformat()
 
         form = ReservationForm(data=data)
 
@@ -69,7 +66,9 @@ class ReservationFormTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("guests_count", form.errors)
 
+
 class ReservationViewTests(TestCase):
+
     def setUp(self):
         User = get_user_model()
 
@@ -81,12 +80,12 @@ class ReservationViewTests(TestCase):
         self.client.force_login(self.user)
 
     def get_valid_data(self):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+
         return {
             "customer_name": "John Smith",
             "phone": "+48123456789",
-            "reservation_date": (
-                timezone.localdate() + timedelta(days=1)
-            ).isoformat(),
+            "reservation_date": tomorrow.isoformat(),
             "reservation_time": "18:30",
             "guests_count": 2,
         }
@@ -126,27 +125,54 @@ class ReservationViewTests(TestCase):
         self.assertEqual(reservation.user, self.user)
         self.assertEqual(reservation.customer_name, "John Smith")
 
+        local_start = timezone.localtime(reservation.start_at)
+
+        self.assertEqual(local_start.hour, 18)
+        self.assertEqual(local_start.minute, 30)
+
+        self.assertEqual(
+            reservation.end_at - reservation.start_at,
+            timedelta(hours=2)
+        )
+
     def test_user_sees_only_own_reservations(self):
         other_user = get_user_model().objects.create_user(
             username="customer2",
             password="testpassword123"
         )
 
-        own_reservation = Reservation.objects.create(
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        day_after = timezone.localdate() + timedelta(days=2)
+
+        own_start = timezone.make_aware(
+            timezone.datetime.combine(
+                tomorrow,
+                timezone.datetime.strptime("18:30", "%H:%M").time()
+            )
+        )
+
+        Reservation.objects.create(
             user=self.user,
             customer_name="John Smith",
             phone="+48123456789",
-            reservation_date=timezone.localdate() + timedelta(days=1),
-            reservation_time=time(18, 30),
+            start_at=own_start,
+            end_at=own_start + timedelta(hours=2),
             guests_count=2,
+        )
+
+        other_start = timezone.make_aware(
+            timezone.datetime.combine(
+                day_after,
+                timezone.datetime.strptime("19:00", "%H:%M").time()
+            )
         )
 
         Reservation.objects.create(
             user=other_user,
             customer_name="Peter Smith",
             phone="+48111111111",
-            reservation_date=timezone.localdate() + timedelta(days=2),
-            reservation_time=time(19, 0),
+            start_at=other_start,
+            end_at=other_start + timedelta(hours=2),
             guests_count=3,
         )
 
@@ -157,5 +183,5 @@ class ReservationViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             list(response.context["reservations"]),
-            [own_reservation]
+            list(Reservation.objects.filter(user=self.user))
         )
