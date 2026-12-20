@@ -8,7 +8,12 @@ from django.utils import timezone
 from django.urls import reverse
 
 from .forms import ReservationForm
-from .models import Reservation
+from reservations.models import Reservation, ReservationTable, Table
+from reservations.services import (
+    NoAvailableTablesError,
+    find_available_tables,
+    assign_tables_to_reservation,
+)
 
 class ReservationFormTests(TestCase):
 
@@ -287,6 +292,54 @@ class ReservationViewTests(TestCase):
             timedelta(hours=2)
         )
 
+        self.assertGreater(
+            reservation.reservation_tables.count(),
+            0
+        )
+
+    def test_reservation_is_not_created_when_no_tables_are_available(self):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+
+        start_at = timezone.make_aware(
+            datetime.combine(
+                tomorrow,
+                datetime.strptime("18:30", "%H:%M").time()
+            )
+        )
+
+        end_at = start_at + timedelta(hours=2)
+
+        existing_reservation = Reservation.objects.create(
+            user=self.user,
+            customer_name="Existing Customer",
+            phone="+48123456789",
+            start_at=start_at,
+            end_at=end_at,
+            guests_count=2,
+            status=Reservation.Status.CONFIRMED
+        )
+        active_tables = Table.objects.filter(is_active=True)
+
+        ReservationTable.objects.bulk_create([
+            ReservationTable(
+                reservation=existing_reservation,
+                table=table
+            )
+            for table in active_tables
+        ])
+
+        response = self.client.post(
+            reverse("create_reservation"),
+            self.get_valid_data()
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(Reservation.objects.count(), 1)
+
+        self.assertTrue(
+            response.context["form"].non_field_errors())
+
     def test_user_sees_only_own_reservations(self):
         other_user = get_user_model().objects.create_user(
             username="customer2",
@@ -336,4 +389,182 @@ class ReservationViewTests(TestCase):
         self.assertEqual(
             list(response.context["reservations"]),
             list(Reservation.objects.filter(user=self.user))
+        )
+
+class TableAssignmentTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.user = User.objects.create_user(
+            username="table_test_user",
+            password="testpassword123"
+        )
+
+        # Disable initial tables so they do not affect these tests.
+        Table.objects.update(is_active=False)
+
+        self.start_at = timezone.now() + timedelta(days=2)
+        self.end_at = self.start_at + timedelta(hours=2)
+
+    def create_table(self, number, capacity, is_active=True):
+        return Table.objects.create(
+            number=number,
+            capacity=capacity,
+            is_active=is_active
+        )
+
+    def create_reservation(self, guests_count, status):
+        return Reservation.objects.create(
+            user=self.user,
+            customer_name="Test Customer",
+            phone="123456789",
+            start_at=self.start_at,
+            end_at=self.end_at,
+            guests_count=guests_count,
+            status=status
+        )
+
+    def test_selects_single_table_with_exact_capacity(self):
+        table = self.create_table(101, 4)
+
+        selected = find_available_tables(
+            self.start_at,
+            self.end_at,
+            4
+        )
+
+        self.assertEqual(selected, [table])
+
+    def test_prefers_one_table_over_multiple_tables(self):
+        single_table = self.create_table(101, 8)
+        self.create_table(102, 4)
+        self.create_table(103, 4)
+
+        selected = find_available_tables(
+            self.start_at,
+            self.end_at,
+            7
+        )
+
+        self.assertEqual(selected, [single_table])
+
+    def test_prefers_fewer_unused_seats(self):
+        self.create_table(101, 8)
+        better_table = self.create_table(102, 6)
+        self.create_table(103, 4)
+
+        selected = find_available_tables(
+            self.start_at,
+            self.end_at,
+            6
+        )
+
+        self.assertEqual(selected, [better_table])
+
+    def test_ignores_inactive_tables(self):
+        self.create_table(101, 8, is_active=False)
+
+        with self.assertRaises(NoAvailableTablesError):
+            find_available_tables(
+                self.start_at,
+                self.end_at,
+                2
+            )
+
+    def test_cancelled_reservation_does_not_occupy_table(self):
+        table = self.create_table(101, 4)
+        reservation = self.create_reservation(
+            4,
+            Reservation.Status.CANCELLED
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=table
+        )
+
+        selected = find_available_tables(
+            self.start_at,
+            self.end_at,
+            4
+        )
+
+        self.assertEqual(selected, [table])
+
+    def test_pending_reservation_occupies_table(self):
+        table = self.create_table(101, 4)
+        reservation = self.create_reservation(
+            4,
+            Reservation.Status.PENDING
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=table
+        )
+
+        with self.assertRaises(NoAvailableTablesError):
+            find_available_tables(
+                self.start_at,
+                self.end_at,
+                4
+            )
+
+    def test_confirmed_reservation_occupies_table(self):
+        table = self.create_table(101, 4)
+        reservation = self.create_reservation(
+            4,
+            Reservation.Status.CONFIRMED
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=table
+        )
+
+        with self.assertRaises(NoAvailableTablesError):
+            find_available_tables(
+                self.start_at,
+                self.end_at,
+                4
+            )
+
+    def test_adjacent_reservations_do_not_overlap(self):
+        table = self.create_table(101, 4)
+        reservation = self.create_reservation(
+            4,
+            Reservation.Status.CONFIRMED
+        )
+
+        reservation.start_at = self.start_at - timedelta(hours=2)
+        reservation.end_at = self.start_at
+        reservation.save()
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=table
+        )
+
+        selected = find_available_tables(
+            self.start_at,
+            self.end_at,
+            4
+        )
+
+        self.assertEqual(selected, [table])
+
+    def test_assign_tables_saves_reservation_table_links(self):
+        table = self.create_table(101, 4)
+        reservation = self.create_reservation(
+            4,
+            Reservation.Status.PENDING
+        )
+
+        selected = assign_tables_to_reservation(reservation)
+
+        self.assertEqual(selected, [table])
+        self.assertEqual(
+            reservation.reservation_tables.count(),
+            1
         )

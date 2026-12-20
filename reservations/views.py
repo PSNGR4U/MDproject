@@ -1,10 +1,17 @@
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
+from django.db import transaction
 from django.contrib import messages
 
 from .forms import ReservationForm
 from .models import Reservation
+
+
+from .services import (
+    NoAvailableTablesError,
+    assign_tables_to_reservation,
+)
 
 @login_required
 def create_reservation(request):
@@ -14,14 +21,25 @@ def create_reservation(request):
         if form.is_valid():
             reservation = form.save(commit=False)
             reservation.user = request.user
-            reservation.save()
 
-            messages.success(
-                request,
-                "Your reservation has been submitted successfully."
-            )
+            try:
+                assign_tables_to_reservation(reservation)
 
-            return redirect("my_reservations")
+            except NoAvailableTablesError:
+                form.add_error(
+                    None,
+                    "Unfortunately, no tables are available "
+                    "for the selected time and number of guests."
+                )
+
+            else:
+                messages.success(
+                    request,
+                    "Your reservation has been submitted successfully."
+                )
+
+                return redirect("my_reservations")
+
     else:
         form = ReservationForm()
 
