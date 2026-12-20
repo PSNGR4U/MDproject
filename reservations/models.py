@@ -123,3 +123,10 @@ class RestaurantSchedule(models.Model):
 
     def __str__(self):
         return self.get_weekday_display()
+
+class ReservationAllocationLock(models.Model):
+    lock_version = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "Reservation allocation lock"
+        verbose_name_plural = "Reservation allocation locks"
