@@ -1,5 +1,6 @@
-
-from datetime import timedelta
+﻿
+from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -8,7 +9,6 @@ from django.urls import reverse
 
 from .forms import ReservationForm
 from .models import Reservation
-
 
 class ReservationFormTests(TestCase):
 
@@ -65,6 +65,158 @@ class ReservationFormTests(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn("guests_count", form.errors)
+
+    def test_last_available_time_on_weekday(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 20, 15, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2026-12-21"
+        data["reservation_time"] = "20:00"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertTrue(form.is_valid(), form.errors)
+
+    def test_weekday_time_after_closing_is_invalid(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 20, 15, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2026-12-21"
+        data["reservation_time"] = "20:30"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertFalse(form.is_valid())
+            self.assertIn("reservation_time", form.errors)
+
+    def test_weekend_reservation_can_end_at_midnight(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 24, 15, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2026-12-25"
+        data["reservation_time"] = "22:00"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertTrue(form.is_valid(), form.errors)
+
+            reservation = form.save(commit=False)
+
+            self.assertEqual(
+                timezone.localtime(reservation.end_at).date().isoformat(),
+                "2026-12-26"
+            )
+            self.assertEqual(
+                timezone.localtime(reservation.end_at).time().isoformat(),
+                "00:00:00"
+            )
+
+    def test_weekend_reservation_after_last_start_is_invalid(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 24, 15, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2026-12-25"
+        data["reservation_time"] = "22:30"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertFalse(form.is_valid())
+            self.assertIn("reservation_time", form.errors)
+
+    def test_reservation_must_start_on_half_hour_boundary(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 20, 13, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2026-12-20"
+        data["reservation_time"] = "14:15"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertFalse(form.is_valid())
+            self.assertIn("reservation_time", form.errors)
+
+    def test_reservation_exactly_one_hour_ahead_is_valid(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 20, 13, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2026-12-20"
+        data["reservation_time"] = "14:00"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertTrue(form.is_valid(), form.errors)
+
+    def test_reservation_less_than_one_hour_ahead_is_invalid(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 20, 13, 1),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2026-12-20"
+        data["reservation_time"] = "14:00"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertFalse(form.is_valid())
+            self.assertIn("reservation_time", form.errors)
+
+    def test_reservation_exactly_30_days_ahead_is_valid(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 20, 15, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2027-01-19"
+        data["reservation_time"] = "15:00"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertTrue(form.is_valid(), form.errors)
+
+    def test_reservation_more_than_30_days_ahead_is_invalid(self):
+        fixed_now = timezone.make_aware(
+            datetime(2026, 12, 20, 15, 0),
+            timezone.get_current_timezone()
+        )
+
+        data = self.get_valid_data()
+        data["reservation_date"] = "2027-01-20"
+        data["reservation_time"] = "15:00"
+
+        with patch("reservations.forms.timezone.now", return_value=fixed_now):
+            form = ReservationForm(data=data)
+
+            self.assertFalse(form.is_valid())
+            self.assertIn("reservation_date", form.errors)
+
 
 
 class ReservationViewTests(TestCase):
