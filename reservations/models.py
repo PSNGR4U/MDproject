@@ -19,8 +19,9 @@ class Reservation(models.Model):
     customer_name = models.CharField(max_length=150)
     phone = models.CharField(max_length=20)
 
-    reservation_date = models.DateField()
-    reservation_time = models.TimeField()
+
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField()
 
     guests_count = models.PositiveIntegerField(
         validators=[MinValueValidator(1)]
@@ -43,5 +44,82 @@ class Reservation(models.Model):
                 check=models.Q(guests_count__gte=1),
                 name="reservation_guests_min_1"
             ),
+            models.CheckConstraint(
+                check=models.Q(end_at__gt=models.F("start_at")),
+                name="reservation_end_after_start"
+            ),
         ]
-        ordering = ["reservation_date", "reservation_time"]
+        ordering = ["start_at"]
+
+
+class Table(models.Model):
+    number = models.PositiveIntegerField(unique=True)
+    capacity = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)]
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(number__gte=1),
+                name="table_number_min_1"
+            ),
+            models.CheckConstraint(
+                check=models.Q(capacity__gte=1),
+                name="table_capacity_min_1"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Table {self.number} ({self.capacity} seats)"
+
+
+class ReservationTable(models.Model):
+    reservation = models.ForeignKey(
+        Reservation,
+        on_delete=models.CASCADE,
+        related_name="reservation_tables"
+    )
+    table = models.ForeignKey(
+        Table,
+        on_delete=models.PROTECT,
+        related_name="table_reservations"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reservation", "table"],
+                name="unique_reservation_table"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Reservation #{self.reservation_id} - Table {self.table.number}"
+
+
+class RestaurantSchedule(models.Model):
+    class Weekday(models.IntegerChoices):
+        MONDAY = 0, "Monday"
+        TUESDAY = 1, "Tuesday"
+        WEDNESDAY = 2, "Wednesday"
+        THURSDAY = 3, "Thursday"
+        FRIDAY = 4, "Friday"
+        SATURDAY = 5, "Saturday"
+        SUNDAY = 6, "Sunday"
+
+    weekday = models.PositiveSmallIntegerField(
+        choices=Weekday.choices,
+        unique=True
+    )
+    opens_at = models.TimeField()
+    closes_at = models.TimeField()
+    is_closed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["weekday"]
+
+    def __str__(self):
+        return self.get_weekday_display()

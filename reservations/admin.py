@@ -1,6 +1,12 @@
 
 from django.contrib import admin
-from .models import Reservation
+
+from .models import (
+    Reservation,
+    ReservationTable,
+    RestaurantSchedule,
+    Table,
+)
 
 
 @admin.register(Reservation)
@@ -9,13 +15,44 @@ class ReservationAdmin(admin.ModelAdmin):
         "id",
         "customer_name",
         "phone",
-        "reservation_date",
-        "reservation_time",
+        "start_at",
+        "end_at",
         "guests_count",
         "status",
         "user",
     )
-
-    list_filter = ("status", "reservation_date")
+    list_filter = ("status", "start_at")
     search_fields = ("customer_name", "phone", "user__username")
-    ordering = ("reservation_date", "reservation_time")
+    ordering = ("start_at",)
+
+@admin.register(Table)
+class TableAdmin(admin.ModelAdmin):
+    list_display = (
+        "number",
+        "capacity",
+        "is_active",
+    )
+    list_filter = ("is_active",)
+    search_fields = ("number",)
+    ordering = ("number",)
+
+
+@admin.register(ReservationTable)
+class ReservationTableAdmin(admin.ModelAdmin):
+    list_display = (
+        "reservation",
+        "table",
+    )
+    list_filter = ("table",)
+
+
+@admin.register(RestaurantSchedule)
+class RestaurantScheduleAdmin(admin.ModelAdmin):
+    list_display = (
+        "weekday",
+        "opens_at",
+        "closes_at",
+        "is_closed",
+    )
+    list_filter = ("is_closed",)
+    ordering = ("weekday",)

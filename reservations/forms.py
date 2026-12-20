@@ -1,4 +1,6 @@
 
+from datetime import datetime, timedelta
+
 from django import forms
 from django.utils import timezone
 
@@ -6,6 +8,14 @@ from .models import Reservation
 
 
 class ReservationForm(forms.ModelForm):
+    reservation_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"})
+    )
+
+    reservation_time = forms.TimeField(
+        widget=forms.TimeInput(attrs={"type": "time"})
+    )
+
     class Meta:
         model = Reservation
         fields = [
@@ -15,15 +25,6 @@ class ReservationForm(forms.ModelForm):
             "reservation_time",
             "guests_count",
         ]
-
-        widgets = {
-            "reservation_date": forms.DateInput(
-                attrs={"type": "date"}
-            ),
-            "reservation_time": forms.TimeInput(
-                attrs={"type": "time"}
-            ),
-        }
 
     def clean_customer_name(self):
         name = self.cleaned_data["customer_name"].strip()
@@ -60,3 +61,29 @@ class ReservationForm(forms.ModelForm):
             )
 
         return guests_count
+
+    def save(self, commit=True):
+        reservation = super().save(commit=False)
+
+        reservation_date = self.cleaned_data["reservation_date"]
+        reservation_time = self.cleaned_data["reservation_time"]
+
+        start = datetime.combine(
+            reservation_date,
+            reservation_time
+        )
+
+        reservation.start_at = timezone.make_aware(
+            start,
+            timezone.get_current_timezone()
+        )
+
+        reservation.end_at = (
+            reservation.start_at + timedelta(hours=2)
+        )
+
+        if commit:
+            reservation.save()
+            self.save_m2m()
+
+        return reservation
