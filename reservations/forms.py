@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from django import forms
 from django.utils import timezone
 
-from .models import Reservation
+from .models import Reservation, RestaurantSchedule
 
 
 class ReservationForm(forms.ModelForm):
@@ -62,25 +62,110 @@ class ReservationForm(forms.ModelForm):
 
         return guests_count
 
-    def save(self, commit=True):
-        reservation = super().save(commit=False)
+    def clean(self):
+        cleaned_data = super().clean()
 
-        reservation_date = self.cleaned_data["reservation_date"]
-        reservation_time = self.cleaned_data["reservation_time"]
+        reservation_date = cleaned_data.get("reservation_date")
+        reservation_time = cleaned_data.get("reservation_time")
 
+        if not reservation_date or not reservation_time:
+            return cleaned_data
+
+        # Reservation start and end
         start = datetime.combine(
             reservation_date,
             reservation_time
         )
 
-        reservation.start_at = timezone.make_aware(
+        start_at = timezone.make_aware(
             start,
             timezone.get_current_timezone()
         )
 
-        reservation.end_at = (
-            reservation.start_at + timedelta(hours=2)
+        end_at = start_at + timedelta(hours=2)
+
+        # Minimum notice: 1 hour
+        now = timezone.now()
+
+        if start_at < now + timedelta(hours=1):
+            self.add_error(
+                "reservation_time",
+                "Reservations must be made at least 1 hour in advance."
+            )
+
+        # Maximum booking horizon: 30 days
+        if start_at > now + timedelta(days=30):
+            self.add_error(
+                "reservation_date",
+                "Reservations can only be made up to 30 days in advance."
+            )
+
+        # Start times must be on the hour or half-hour
+        if reservation_time.minute not in (0, 30):
+            self.add_error(
+                "reservation_time",
+                "Reservations must start at :00 or :30."
+            )
+
+        # Get restaurant schedule for the selected weekday
+        schedule = RestaurantSchedule.objects.filter(
+            weekday=reservation_date.weekday()
+        ).first()
+
+        if not schedule:
+            self.add_error(
+                "reservation_date",
+                "Restaurant schedule is not available."
+            )
+            return cleaned_data
+
+        if schedule.is_closed:
+            self.add_error(
+                "reservation_date",
+                "The restaurant is closed on this day."
+            )
+            return cleaned_data
+
+        # Build opening and closing datetimes
+        opening_at = timezone.make_aware(
+            datetime.combine(
+                reservation_date,
+                schedule.opens_at
+            ),
+            timezone.get_current_timezone()
         )
+
+        closing_date = reservation_date
+
+        # Closing time at or before opening means midnight next day
+        if schedule.closes_at <= schedule.opens_at:
+            closing_date += timedelta(days=1)
+
+        closing_at = timezone.make_aware(
+            datetime.combine(
+                closing_date,
+                schedule.closes_at
+            ),
+            timezone.get_current_timezone()
+        )
+
+        # Reservation must fit completely within opening hours
+        if start_at < opening_at or end_at > closing_at:
+            self.add_error(
+                "reservation_time",
+                "The reservation must fit within the restaurant's opening hours."
+            )
+
+        self._reservation_start = start_at
+        self._reservation_end = end_at
+
+        return cleaned_data
+
+    def save(self, commit=True):
+        reservation = super().save(commit=False)
+
+        reservation.start_at = self._reservation_start
+        reservation.end_at = self._reservation_end
 
         if commit:
             reservation.save()
