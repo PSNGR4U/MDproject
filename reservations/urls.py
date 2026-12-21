@@ -5,4 +5,14 @@ from . import views
 urlpatterns = [
     path("", views.create_reservation, name="create_reservation"),
     path("my/", views.my_reservations, name="my_reservations"),
+    path(
+        "my/<int:pk>/",
+        views.reservation_detail,
+        name="reservation_detail"
+    ),
+    path(
+        "my/<int:pk>/cancel/",
+        views.cancel_reservation,
+        name="cancel_reservation"
+    ),
 ]
