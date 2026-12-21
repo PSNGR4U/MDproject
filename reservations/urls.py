@@ -15,4 +15,9 @@ urlpatterns = [
         views.cancel_reservation,
         name="cancel_reservation"
     ),
+    path(
+        "manager/",
+        views.manager_dashboard,
+        name="manager_dashboard"
+    ),
 ]

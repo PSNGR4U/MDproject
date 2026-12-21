@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block content %}
+<div class="manager-dashboard">
+
+    <div class="manager-dashboard-header">
+        <h1>Manager Dashboard</h1>
+        <p>Overview of restaurant reservations and tables.</p>
+    </div>
+
+    <nav class="manager-navigation">
+        <a href="{% url 'manager_dashboard' %}" class="active">Dashboard</a>
+        <span class="disabled">Reservations</span>
+        <span class="disabled">Tables</span>
+        <span class="disabled">Schedule</span>
+    </nav>
+
+    <section class="manager-stats">
+
+        <div class="manager-stat-card">
+            <h3>Total Reservations</h3>
+            <p class="manager-stat-number">
+                {{ reservation_stats.total }}
+            </p>
+        </div>
+
+        <div class="manager-stat-card">
+            <h3>Pending</h3>
+            <p class="manager-stat-number">
+                {{ reservation_stats.pending }}
+            </p>
+        </div>
+
+        <div class="manager-stat-card">
+            <h3>Confirmed</h3>
+            <p class="manager-stat-number">
+                {{ reservation_stats.confirmed }}
+            </p>
+        </div>
+
+        <div class="manager-stat-card">
+            <h3>Cancelled</h3>
+            <p class="manager-stat-number">
+                {{ reservation_stats.cancelled }}
+            </p>
+        </div>
+
+        <div class="manager-stat-card">
+            <h3>Active Tables</h3>
+            <p class="manager-stat-number">
+                {{ tables_count }}
+            </p>
+        </div>
+
+        <div class="manager-stat-card">
+            <h3>Total Seats</h3>
+            <p class="manager-stat-number">
+                {{ total_seats }}
+            </p>
+        </div>
+
+    </section>
+
+    <section class="manager-upcoming">
+        <h2>Upcoming Reservations</h2>
+
+        {% if upcoming_reservations %}
+        <div class="manager-table-wrapper">
+            <table class="manager-reservations-table">
+                <thead>
+                    <tr>
+                        <th>Customer</th>
+                        <th>Phone</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Guests</th>
+                        <th>Tables</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for reservation in upcoming_reservations %}
+                    <tr>
+                        <td>{{ reservation.customer_name }}</td>
+                        <td>{{ reservation.phone }}</td>
+                        <td>
+                            {{ reservation.start_at|localtime|date:"d.m.Y" }}
+                        </td>
+                        <td>
+                            {{ reservation.start_at|localtime|date:"H:i" }}
+                            –
+                            {{ reservation.end_at|localtime|date:"H:i" }}
+                        </td>
+                        <td>{{ reservation.guests_count }}</td>
+                        <td>
+                            {% for assignment in reservation.reservation_tables.all %}
+                            T{{ assignment.table.number }}{% if not forloop.last %}, {% endif %}
+                            {% empty %}
+                            —
+                            {% endfor %}
+                        </td>
+                        <td>
+                            <span class="reservation-status status-{{ reservation.status }}">
+                                {{ reservation.get_status_display }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="manager-empty-message">
+            There are no upcoming reservations.
+        </p>
+        {% endif %}
+    </section>
+
+</div>
+{% endblock %}
