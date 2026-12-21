@@ -1,12 +1,14 @@
-
+from django.db import models
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.views.decorators.http import require_POST
 from django.utils import timezone
+from django.db.models import Count, Sum
 
+from accounts.decorators import role_required
 from .forms import ReservationForm
-from .models import Reservation
+from .models import Reservation, Table
 
 from .services import (
     NoAvailableTablesError,
@@ -135,3 +137,56 @@ def cancel_reservation(request, pk):
     )
 
     return redirect("my_reservations")
+
+@role_required("manager")
+def manager_dashboard(request):
+    now = timezone.now()
+
+    reservation_stats = Reservation.objects.aggregate(
+        total=Count("id"),
+        pending=Count(
+            "id",
+            filter=models.Q(status=Reservation.Status.PENDING)
+        ),
+        confirmed=Count(
+            "id",
+            filter=models.Q(status=Reservation.Status.CONFIRMED)
+        ),
+        cancelled=Count(
+            "id",
+            filter=models.Q(status=Reservation.Status.CANCELLED)
+        ),
+    )
+
+    active_tables = Table.objects.filter(is_active=True)
+
+    tables_count = active_tables.count()
+    total_seats = active_tables.aggregate(
+        total=Sum("capacity")
+    )["total"] or 0
+
+    upcoming_reservations = (
+        Reservation.objects
+        .filter(
+            start_at__gte=now,
+            status__in=[
+                Reservation.Status.PENDING,
+                Reservation.Status.CONFIRMED,
+            ]
+        )
+        .prefetch_related("reservation_tables__table")
+        .order_by("start_at")[:10]
+    )
+
+    context = {
+        "reservation_stats": reservation_stats,
+        "tables_count": tables_count,
+        "total_seats": total_seats,
+        "upcoming_reservations": upcoming_reservations,
+    }
+
+    return render(
+        request,
+        "reservations/manager_dashboard.html",
+        context
+    )
