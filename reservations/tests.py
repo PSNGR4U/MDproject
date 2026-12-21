@@ -391,6 +391,177 @@ class ReservationViewTests(TestCase):
             list(Reservation.objects.filter(user=self.user))
         )
 
+class CustomerReservationManagementTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.user = User.objects.create_user(
+            username="reservation_customer",
+            password="testpassword123"
+        )
+
+        self.other_user = User.objects.create_user(
+            username="other_customer",
+            password="testpassword123"
+        )
+
+        Table.objects.update(is_active=False)
+
+        self.table = Table.objects.create(
+            number=101,
+            capacity=4,
+            is_active=True
+        )
+
+        self.start_at = timezone.now() + timedelta(days=2)
+        self.end_at = self.start_at + timedelta(hours=2)
+
+        self.reservation = Reservation.objects.create(
+            user=self.user,
+            customer_name="John Smith",
+            phone="+48123456789",
+            start_at=self.start_at,
+            end_at=self.end_at,
+            guests_count=4,
+            status=Reservation.Status.PENDING
+        )
+
+        ReservationTable.objects.create(
+            reservation=self.reservation,
+            table=self.table
+        )
+
+        self.client.force_login(self.user)
+
+    def test_user_can_view_own_reservation_details(self):
+        response = self.client.get(
+            reverse(
+                "reservation_detail",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["reservation"],
+            self.reservation
+        )
+        self.assertTrue(response.context["can_cancel"])
+
+    def test_user_cannot_view_another_users_reservation(self):
+        self.reservation.user = self.other_user
+        self.reservation.save(update_fields=["user"])
+
+        response = self.client.get(
+            reverse(
+                "reservation_detail",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_user_can_cancel_own_future_reservation(self):
+        response = self.client.post(
+            reverse(
+                "cancel_reservation",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("my_reservations")
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CANCELLED
+        )
+
+    def test_cancelled_reservation_releases_its_table(self):
+        self.client.post(
+            reverse(
+                "cancel_reservation",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        available_tables = find_available_tables(
+            self.start_at,
+            self.end_at,
+            4
+        )
+
+        self.assertEqual(available_tables, [self.table])
+
+    def test_user_cannot_cancel_reservation_that_has_started(self):
+        self.reservation.start_at = timezone.now() - timedelta(minutes=30)
+        self.reservation.end_at = self.reservation.start_at + timedelta(hours=2)
+        self.reservation.save(update_fields=["start_at", "end_at"])
+
+        response = self.client.post(
+            reverse(
+                "cancel_reservation",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertRedirects(
+            response,
+            reverse(
+                "reservation_detail",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.PENDING
+        )
+
+    def test_user_cannot_cancel_already_cancelled_reservation(self):
+        self.reservation.status = Reservation.Status.CANCELLED
+        self.reservation.save(update_fields=["status"])
+
+        response = self.client.post(
+            reverse(
+                "cancel_reservation",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CANCELLED
+        )
+
+        self.assertRedirects(
+            response,
+            reverse(
+                "reservation_detail",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+    def test_cancellation_requires_post_request(self):
+        response = self.client.get(
+            reverse(
+                "cancel_reservation",
+                kwargs={"pk": self.reservation.pk}
+            )
+        )
+
+        self.assertEqual(response.status_code, 405)
+
+
 class TableAssignmentTests(TestCase):
 
     def setUp(self):

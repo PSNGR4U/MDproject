@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load tz %}
+
 {% block content %}
 <div class="md-orders-wrap">
     <div class="md-orders-card">
@@ -36,13 +37,34 @@
 
                     <p class="md-my-order-date">
                         Time:
-                        <strong>{{ reservation.start_at|localtime|time:"H:i" }}</strong>
+                        <strong>
+                            {{ reservation.start_at|localtime|time:"H:i" }}
+                            –
+                            {{ reservation.end_at|localtime|time:"H:i" }}
+                        </strong>
                     </p>
 
                     <p class="md-my-order-date">
                         Guests:
                         <strong>{{ reservation.guests_count }}</strong>
                     </p>
+
+                    <p class="md-my-order-date">
+                        Tables:
+                        <strong>
+                            {% for reservation_table in reservation.reservation_tables.all %}
+                            {{ reservation_table.table.number }}{% if not forloop.last %}, {% endif %}
+                            {% empty %}
+                            Not assigned
+                            {% endfor %}
+                        </strong>
+                    </p>
+                </div>
+
+                <div class="md-my-order-side">
+                    <a href="{% url 'reservation_detail' reservation.id %}" class="btn btn-outline">
+                        View Details
+                    </a>
                 </div>
             </div>
             {% endfor %}

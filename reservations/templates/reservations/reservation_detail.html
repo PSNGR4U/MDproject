@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% load tz %}
+
+{% block content %}
+<div class="md-orders-wrap">
+    <div class="md-orders-card">
+        <div class="md-section-head">
+            <div>
+                <h1>Reservation #{{ reservation.id }}</h1>
+                <p>Reservation details</p>
+            </div>
+
+            <a href="{% url 'my_reservations' %}" class="btn btn-outline">
+                Back to My Reservations
+            </a>
+        </div>
+
+        <div class="md-my-order-row">
+            <div class="md-my-order-main">
+                <div class="md-my-order-head">
+                    <span class="md-my-order-id">
+                        Reservation Information
+                    </span>
+
+                    <span class="md-order-status-badge status-{{ reservation.status }}">
+                        {{ reservation.get_status_display }}
+                    </span>
+                </div>
+
+                <p class="md-my-order-date">
+                    Customer:
+                    <strong>{{ reservation.customer_name }}</strong>
+                </p>
+
+                <p class="md-my-order-date">
+                    Phone:
+                    <strong>{{ reservation.phone }}</strong>
+                </p>
+
+                <p class="md-my-order-date">
+                    Date:
+                    <strong>{{ reservation.start_at|localtime|date:"d.m.Y" }}</strong>
+                </p>
+
+                <p class="md-my-order-date">
+                    Time:
+                    <strong>
+                        {{ reservation.start_at|localtime|time:"H:i" }}
+                        –
+                        {{ reservation.end_at|localtime|time:"H:i" }}
+                    </strong>
+                </p>
+
+                <p class="md-my-order-date">
+                    Guests:
+                    <strong>{{ reservation.guests_count }}</strong>
+                </p>
+
+                <p class="md-my-order-date">
+                    Tables:
+                    <strong>
+                        {% for reservation_table in reservation.reservation_tables.all %}
+                        {{ reservation_table.table.number }}{% if not forloop.last %}, {% endif %}
+                        {% empty %}
+                        Not assigned
+                        {% endfor %}
+                    </strong>
+                </p>
+
+                <p class="md-my-order-date">
+                    Created:
+                    <strong>{{ reservation.created_at|localtime|date:"d.m.Y H:i" }}</strong>
+                </p>
+            </div>
+        </div>
+
+        {% if can_cancel %}
+        <div class="md-form-actions">
+            <form method="post" action="{% url 'cancel_reservation' reservation.id %}"
+                onsubmit="return confirm('Are you sure you want to cancel this reservation?');">
+                {% csrf_token %}
+
+                <button type="submit" class="btn btn-secondary">
+                    Cancel Reservation
+                </button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
