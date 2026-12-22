@@ -11,7 +11,8 @@
 
     <nav class="manager-navigation">
         <a href="{% url 'manager_dashboard' %}" class="active">Dashboard</a>
-        <span class="disabled">Reservations</span>
+        <a href="{% url 'manager_timeline' %}">Timeline</a>
+        <a href="{% url 'manager_reservations' %}">Reservations</a>
         <span class="disabled">Tables</span>
         <span class="disabled">Schedule</span>
     </nav>
