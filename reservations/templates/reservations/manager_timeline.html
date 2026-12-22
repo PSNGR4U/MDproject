@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block content %}
+<div class="manager-dashboard manager-timeline">
+
+    <div class="manager-dashboard-header">
+        <h1>Reservation Timeline</h1>
+        <p>View table reservations across the restaurant's opening hours.</p>
+    </div>
+
+    <nav class="manager-navigation">
+        <a href="{% url 'manager_dashboard' %}">Dashboard</a>
+        <a href="{% url 'manager_timeline' %}" class="active">Timeline</a>
+        <span class="disabled">Reservations</span>
+        <span class="disabled">Tables</span>
+        <span class="disabled">Schedule</span>
+    </nav>
+
+    <div class="timeline-date-navigation">
+        <a href="?date={{ previous_date|date:'Y-m-d' }}" class="timeline-nav-button">
+            &larr; Previous day
+        </a>
+
+        <div class="timeline-current-date">
+            <h2>{{ selected_date|date:"l, d F Y" }}</h2>
+            <a href="?date={% now 'Y-m-d' %}">Today</a>
+        </div>
+
+        <a href="?date={{ next_date|date:'Y-m-d' }}" class="timeline-nav-button">
+            Next day &rarr;
+        </a>
+
+        <form method="get" class="timeline-date-form">
+            <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+            <button type="submit">Go</button>
+        </form>
+    </div>
+
+    {% if is_closed %}
+    <div class="timeline-closed">
+        <h2>Restaurant closed</h2>
+        <p>There are no opening hours configured for this day.</p>
+    </div>
+    {% else %}
+
+    <div class="timeline-hours">
+        Opening hours:
+        <strong>{{ schedule.opens_at|time:"H:i" }} – {{ schedule.closes_at|time:"H:i" }}</strong>
+    </div>
+
+    <div class="timeline-scroll">
+        <div class="timeline-grid">
+
+            <div class="timeline-header">
+                <div class="timeline-table-label">Table</div>
+
+                <div class="timeline-time-header">
+                    {% for tick in time_ticks %}
+                    <span class="timeline-tick" style="left: {{ tick.position }}%;">
+                        {{ tick.label }}
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% for row in table_rows %}
+            <div class="timeline-row">
+                <div class="timeline-table-label">
+                    T{{ row.table.number }}
+                    <small>{{ row.table.capacity }} seats</small>
+                </div>
+
+                <div class="timeline-track">
+                    {% for block in row.blocks %}
+                    <div class="timeline-reservation status-{{ block.reservation.status }}"
+                        style="left: {{ block.left }}%; width: {{ block.width }}%;"
+                        title="{{ block.reservation.customer_name }}">
+
+                        <strong>#{{ block.reservation.id }}</strong>
+                        <span>{{ block.reservation.customer_name }}</span>
+                        <small>
+                            {{ block.reservation.start_at|date:"H:i" }} –
+                            {{ block.reservation.end_at|date:"H:i" }}
+                        </small>
+                        <small>{{ block.reservation.guests_count }} guests</small>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% empty %}
+            <p>No active tables.</p>
+            {% endfor %}
+
+        </div>
+    </div>
+
+    <div class="timeline-legend">
+        <span><i class="legend-pending"></i> Pending</span>
+        <span><i class="legend-confirmed"></i> Confirmed</span>
+    </div>
+
+    <section class="timeline-cancelled">
+        <h2>Cancelled reservations</h2>
+
+        {% for reservation in cancelled_reservations %}
+        <div class="timeline-cancelled-item">
+            <strong>#{{ reservation.id }} – {{ reservation.customer_name }}</strong>
+            <span>
+                {{ reservation.start_at|date:"H:i" }} –
+                {{ reservation.end_at|date:"H:i" }}
+            </span>
+            <span>{{ reservation.guests_count }} guests</span>
+        </div>
+        {% empty %}
+        <p>No cancelled reservations for this day.</p>
+        {% endfor %}
+    </section>
+
+    {% endif %}
+
+</div>
+{% endblock %}

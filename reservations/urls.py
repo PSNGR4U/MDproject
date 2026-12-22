@@ -20,4 +20,5 @@ urlpatterns = [
         views.manager_dashboard,
         name="manager_dashboard"
     ),
+    path("manager/timeline/", views.manager_timeline, name="manager_timeline"),
 ]

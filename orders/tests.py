@@ -364,7 +364,11 @@ class MyOrdersTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, f'#{self.order.id}')
-        self.assertNotContains(response, f'#{self.other_order.id}')
+
+        self.assertEqual(
+            list(response.context["orders"]),
+            [self.order],
+        )
 
     def test_order_detail_shows_own_order(self):
         self.client.force_login(self.client_user)
