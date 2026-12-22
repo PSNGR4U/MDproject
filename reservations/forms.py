@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from django import forms
 from django.utils import timezone
 
-from .models import Reservation, RestaurantSchedule
+from .models import Reservation, RestaurantSchedule, Table, ReservationTable
 
 
 class ReservationForm(forms.ModelForm):
@@ -172,3 +172,44 @@ class ReservationForm(forms.ModelForm):
             self.save_m2m()
 
         return reservation
+
+class ManagerTableAssignmentForm(forms.Form):
+    tables = forms.ModelMultipleChoiceField(
+        queryset=Table.objects.none(),
+        widget=forms.CheckboxSelectMultiple,
+        label="Select tables",
+        required=True,
+    )
+
+    def __init__(self, *args, reservation=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.reservation = reservation
+
+        self.fields["tables"].queryset = (
+            Table.objects
+            .filter(is_active=True)
+            .order_by("number")
+        )
+
+        if reservation:
+            self.fields["tables"].initial = (
+                ReservationTable.objects
+                .filter(reservation=reservation)
+                .values_list("table_id", flat=True)
+            )
+
+    def clean_tables(self):
+        selected_tables = self.cleaned_data["tables"]
+
+        total_capacity = sum(
+            table.capacity for table in selected_tables
+        )
+
+        if self.reservation and total_capacity < self.reservation.guests_count:
+            raise forms.ValidationError(
+                "Selected tables do not have enough seats "
+                "for all guests."
+            )
+
+        return selected_tables

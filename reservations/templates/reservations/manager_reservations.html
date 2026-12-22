@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block content %}
+<div class="manager-dashboard">
+
+    <div class="manager-dashboard-header">
+        <h1>Reservations</h1>
+        <p>Manage all restaurant reservations.</p>
+    </div>
+
+    <nav class="manager-navigation">
+        <a href="{% url 'manager_dashboard' %}">Dashboard</a>
+        <a href="{% url 'manager_timeline' %}">Timeline</a>
+        <a href="{% url 'manager_reservations' %}" class="active">Reservations</a>
+        <span class="disabled">Tables</span>
+        <span class="disabled">Schedule</span>
+    </nav>
+
+    <section class="manager-upcoming">
+
+        <h2>All Reservations</h2>
+
+        {% if reservations %}
+        <div class="manager-table-wrapper">
+            <table class="manager-reservations-table">
+                <thead>
+                    <tr>
+                        <th>Customer</th>
+                        <th>Phone</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Guests</th>
+                        <th>Tables</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for reservation in reservations %}
+                    <tr>
+                        <td>{{ reservation.customer_name }}</td>
+                        <td>{{ reservation.phone }}</td>
+
+                        <td>
+                            {{ reservation.start_at|localtime|date:"d.m.Y" }}
+                        </td>
+
+                        <td>
+                            {{ reservation.start_at|localtime|date:"H:i" }}
+                            –
+                            {{ reservation.end_at|localtime|date:"H:i" }}
+                        </td>
+
+                        <td>{{ reservation.guests_count }}</td>
+
+                        <td>
+                            {% for assignment in reservation.reservation_tables.all %}
+                            T{{ assignment.table.number }}{% if not forloop.last %}, {% endif %}
+                            {% empty %}
+                            —
+                            {% endfor %}
+                        </td>
+
+                        <td>
+                            {% if reservation.end_at <= now and reservation.status != "cancelled" %} <span
+                                class="reservation-status status-ended">
+                                Ended
+                                </span>
+                                {% else %}
+                                <span class="reservation-status status-{{ reservation.status }}">
+                                    {{ reservation.get_status_display }}
+                                </span>
+                                {% endif %}
+                        </td>
+
+                        <td>
+                            {% if reservation.end_at > now %}
+                        
+                            {% if reservation.status == "pending" %}
+                            <form method="post" action="{% url 'manager_confirm_reservation' reservation.pk %}">
+                                {% csrf_token %}
+                                <button type="submit">Confirm</button>
+                            </form>
+                        
+                            <form method="post" action="{% url 'manager_cancel_reservation' reservation.pk %}">
+                                {% csrf_token %}
+                                <button type="submit">Cancel</button>
+                            </form>
+                        
+                            <a href="{% url 'manager_assign_tables' reservation.pk %}">
+                                Change tables
+                            </a>
+                        
+                            {% elif reservation.status == "confirmed" %}
+                            <form method="post" action="{% url 'manager_cancel_reservation' reservation.pk %}">
+                                {% csrf_token %}
+                                <button type="submit">Cancel</button>
+                            </form>
+                        
+                            <a href="{% url 'manager_assign_tables' reservation.pk %}">
+                                Change tables
+                            </a>
+                        
+                            {% else %}
+                            —
+                            {% endif %}
+                        
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% else %}
+        <p class="manager-empty-message">
+            There are no reservations yet.
+        </p>
+        {% endif %}
+
+    </section>
+
+</div>
+{% endblock %}

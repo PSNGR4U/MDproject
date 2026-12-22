@@ -21,4 +21,24 @@ urlpatterns = [
         name="manager_dashboard"
     ),
     path("manager/timeline/", views.manager_timeline, name="manager_timeline"),
+    path(
+    "manager/reservations/",
+    views.manager_reservations,
+    name="manager_reservations"
+    ),
+    path(
+    "manager/reservations/<int:pk>/confirm/",
+    views.manager_confirm_reservation,
+    name="manager_confirm_reservation"
+    ),
+    path(
+    "manager/reservations/<int:pk>/cancel/",
+    views.manager_cancel_reservation,
+    name="manager_cancel_reservation"
+    ),
+    path(
+    "manager/reservations/<int:pk>/tables/",
+    views.manager_assign_tables,
+    name="manager_assign_tables"
+    ),
 ]
