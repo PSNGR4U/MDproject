@@ -1,10 +1,16 @@
 
 from datetime import datetime, timedelta
-
 from django import forms
+from django.forms import modelformset_factory
 from django.utils import timezone
 
-from .models import Reservation, RestaurantSchedule, Table, ReservationTable
+from .models import (
+    Reservation,
+    RestaurantSchedule,
+    ScheduleException,
+    Table,
+    ReservationTable,
+)
 
 
 class ReservationForm(forms.ModelForm):
@@ -107,22 +113,49 @@ class ReservationForm(forms.ModelForm):
                 "Reservations must start at :00 or :30."
             )
 
-        # Get restaurant schedule for the selected weekday
-        schedule = RestaurantSchedule.objects.filter(
-            weekday=reservation_date.weekday()
+                # Check for a date-specific schedule exception first
+        exception = ScheduleException.objects.filter(
+            date=reservation_date
         ).first()
 
-        if not schedule:
-            self.add_error(
-                "reservation_date",
-                "Restaurant schedule is not available."
-            )
-            return cleaned_data
+        if exception:
+            if exception.is_closed:
+                self.add_error(
+                    "reservation_date",
+                    "The restaurant is closed on this day."
+                )
+                return cleaned_data
 
-        if schedule.is_closed:
+            opening_time = exception.opens_at
+            closing_time = exception.closes_at
+
+        else:
+            # Fall back to the regular weekly schedule
+            schedule = RestaurantSchedule.objects.filter(
+                weekday=reservation_date.weekday()
+            ).first()
+
+            if not schedule:
+                self.add_error(
+                    "reservation_date",
+                    "Restaurant schedule is not available."
+                )
+                return cleaned_data
+
+            if schedule.is_closed:
+                self.add_error(
+                    "reservation_date",
+                    "The restaurant is closed on this day."
+                )
+                return cleaned_data
+
+            opening_time = schedule.opens_at
+            closing_time = schedule.closes_at
+
+        if not opening_time or not closing_time:
             self.add_error(
                 "reservation_date",
-                "The restaurant is closed on this day."
+                "Restaurant opening hours are not configured correctly."
             )
             return cleaned_data
 
@@ -130,7 +163,7 @@ class ReservationForm(forms.ModelForm):
         opening_at = timezone.make_aware(
             datetime.combine(
                 reservation_date,
-                schedule.opens_at
+                opening_time
             ),
             timezone.get_current_timezone()
         )
@@ -138,13 +171,13 @@ class ReservationForm(forms.ModelForm):
         closing_date = reservation_date
 
         # Closing time at or before opening means midnight next day
-        if schedule.closes_at <= schedule.opens_at:
+        if closing_time <= opening_time:
             closing_date += timedelta(days=1)
 
         closing_at = timezone.make_aware(
             datetime.combine(
                 closing_date,
-                schedule.closes_at
+                closing_time
             ),
             timezone.get_current_timezone()
         )
@@ -213,3 +246,90 @@ class ManagerTableAssignmentForm(forms.Form):
             )
 
         return selected_tables
+
+
+class RestaurantScheduleForm(forms.ModelForm):
+    class Meta:
+        model = RestaurantSchedule
+        fields = [
+            "opens_at",
+            "closes_at",
+            "is_closed",
+        ]
+
+        widgets = {
+            "opens_at": forms.TimeInput(
+                attrs={"type": "time"}
+            ),
+            "closes_at": forms.TimeInput(
+                attrs={"type": "time"}
+            ),
+            "is_closed": forms.CheckboxInput(),
+        }
+
+        labels = {
+            "opens_at": "Opening time",
+            "closes_at": "Closing time",
+            "is_closed": "Closed",
+        }
+
+RestaurantScheduleFormSet = modelformset_factory(
+    RestaurantSchedule,
+    form=RestaurantScheduleForm,
+    extra=0,
+    can_delete=False,
+)
+
+
+class ScheduleExceptionForm(forms.ModelForm):
+    class Meta:
+        model = ScheduleException
+        fields = [
+            "date",
+            "is_closed",
+            "opens_at",
+            "closes_at",
+            "reason",
+        ]
+
+        widgets = {
+            "date": forms.DateInput(
+                attrs={"type": "date"}
+            ),
+            "opens_at": forms.TimeInput(
+                attrs={"type": "time"}
+            ),
+            "closes_at": forms.TimeInput(
+                attrs={"type": "time"}
+            ),
+            "is_closed": forms.CheckboxInput(),
+            "reason": forms.TextInput(
+                attrs={
+                    "placeholder": "e.g. Private event"
+                }
+            ),
+        }
+
+        labels = {
+            "date": "Date",
+            "is_closed": "Closed all day",
+            "opens_at": "Opening time",
+            "closes_at": "Closing time",
+            "reason": "Reason (optional)",
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        is_closed = cleaned_data.get("is_closed")
+        opens_at = cleaned_data.get("opens_at")
+        closes_at = cleaned_data.get("closes_at")
+
+        if not is_closed:
+            if not opens_at or not closes_at:
+                raise forms.ValidationError(
+                    "Opening and closing times are required "
+                    "when the restaurant is open."
+                )
+
+        return cleaned_data

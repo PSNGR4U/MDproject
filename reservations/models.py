@@ -124,6 +124,39 @@ class RestaurantSchedule(models.Model):
     def __str__(self):
         return self.get_weekday_display()
 
+
+class ScheduleException(models.Model):
+    date = models.DateField(unique=True)
+
+    is_closed = models.BooleanField(default=False)
+
+    opens_at = models.TimeField(
+        null=True,
+        blank=True
+    )
+
+    closes_at = models.TimeField(
+        null=True,
+        blank=True
+    )
+
+    reason = models.CharField(
+        max_length=200,
+        blank=True
+    )
+
+    class Meta:
+        ordering = ["date"]
+        verbose_name = "Schedule exception"
+        verbose_name_plural = "Schedule exceptions"
+
+    def __str__(self):
+        if self.is_closed:
+            return f"{self.date} - Closed"
+
+        return f"{self.date} - {self.opens_at} to {self.closes_at}"
+
+
 class ReservationAllocationLock(models.Model):
     lock_version = models.PositiveIntegerField(default=0)
 

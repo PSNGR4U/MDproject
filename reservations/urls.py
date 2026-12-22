@@ -22,6 +22,21 @@ urlpatterns = [
     ),
     path("manager/timeline/", views.manager_timeline, name="manager_timeline"),
     path(
+    "manager/schedule/",
+    views.manager_schedule,
+    name="manager_schedule"
+    ),
+    path(
+    "manager/schedule/<int:pk>/edit/",
+    views.manager_edit_schedule_exception,
+    name="manager_edit_schedule_exception"
+    ),
+    path(
+    "manager/schedule/<int:pk>/delete/",
+    views.manager_delete_schedule_exception,
+    name="manager_delete_schedule_exception"
+    ),
+    path(
     "manager/reservations/",
     views.manager_reservations,
     name="manager_reservations"

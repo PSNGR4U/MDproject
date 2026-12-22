@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="manager-dashboard manager-schedule">
+
+    <div class="manager-dashboard-header">
+        <h1>Edit Schedule Exception</h1>
+        <p>Update special opening hours or closure for this date.</p>
+    </div>
+
+    <nav class="manager-navigation">
+        <a href="{% url 'manager_dashboard' %}">Dashboard</a>
+        <a href="{% url 'manager_timeline' %}">Timeline</a>
+        <a href="{% url 'manager_reservations' %}">Reservations</a>
+        <span class="disabled">Tables</span>
+        <a href="{% url 'manager_schedule' %}" class="active">Schedule</a>
+    </nav>
+
+    <section class="manager-schedule-section">
+
+        <h2>Exception Details</h2>
+
+        <form method="POST">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+            <div class="manager-schedule-errors">
+                {{ form.non_field_errors }}
+            </div>
+            {% endif %}
+
+            <div class="manager-schedule-list">
+
+                <div class="manager-schedule-field">
+                    {{ form.date.label_tag }}
+                    {{ form.date }}
+                    {{ form.date.errors }}
+                </div>
+
+                <div class="manager-schedule-closed">
+                    {{ form.is_closed }}
+                    {{ form.is_closed.label_tag }}
+                    {{ form.is_closed.errors }}
+                </div>
+
+                <div id="exception-opening-time" class="manager-schedule-field">
+                    {{ form.opens_at.label_tag }}
+                    {{ form.opens_at }}
+                    {{ form.opens_at.errors }}
+                </div>
+
+                <div id="exception-closing-time" class="manager-schedule-field">
+                    {{ form.closes_at.label_tag }}
+                    {{ form.closes_at }}
+                    {{ form.closes_at.errors }}
+                </div>
+
+                <div class="manager-schedule-field">
+                    {{ form.reason.label_tag }}
+                    {{ form.reason }}
+                    {{ form.reason.errors }}
+                </div>
+
+            </div>
+
+            <button type="submit" class="manager-schedule-save">
+                Save Changes
+            </button>
+
+            <a href="{% url 'manager_schedule' %}">
+                Back to Schedule
+            </a>
+
+        </form>
+
+    </section>
+
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const closedCheckbox = document.querySelector(
+            'input[name="is_closed"]'
+        );
+
+        const openingTime = document.getElementById(
+            "exception-opening-time"
+        );
+
+        const closingTime = document.getElementById(
+            "exception-closing-time"
+        );
+
+        if (!closedCheckbox || !openingTime || !closingTime) {
+            return;
+        }
+
+        function toggleExceptionTimes() {
+            const isClosed = closedCheckbox.checked;
+
+            openingTime.style.display = isClosed ? "none" : "block";
+            closingTime.style.display = isClosed ? "none" : "block";
+        }
+
+        closedCheckbox.addEventListener("change", toggleExceptionTimes);
+        toggleExceptionTimes();
+    });
+</script>
+{% endblock %}

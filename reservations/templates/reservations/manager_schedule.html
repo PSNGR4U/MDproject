@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="manager-dashboard manager-schedule">
+
+    <div class="manager-dashboard-header">
+        <h1>Restaurant Schedule</h1>
+        <p>Manage weekly opening hours and special dates.</p>
+    </div>
+
+    <nav class="manager-navigation">
+        <a href="{% url 'manager_dashboard' %}">Dashboard</a>
+        <a href="{% url 'manager_timeline' %}">Timeline</a>
+        <a href="{% url 'manager_reservations' %}">Reservations</a>
+        <span class="disabled">Tables</span>
+        <a href="{% url 'manager_schedule' %}" class="active">Schedule</a>
+    </nav>
+
+    <!-- Weekly schedule -->
+    <section class="manager-schedule-section">
+
+        <h2>Weekly Opening Hours</h2>
+
+        <p class="manager-schedule-description">
+            Set opening and closing times or mark a day as closed.
+            Changes will automatically affect reservation availability.
+        </p>
+
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_weekly">
+
+            {{ formset.management_form }}
+
+            {% if formset.non_form_errors %}
+            <div class="manager-schedule-errors">
+                {{ formset.non_form_errors }}
+            </div>
+            {% endif %}
+
+            <div class="manager-schedule-list">
+
+                {% for form in formset %}
+                <div class="manager-schedule-row">
+
+                    {{ form.id }}
+
+                    <div class="manager-schedule-day">
+                        <strong>{{ form.instance.get_weekday_display }}</strong>
+                    </div>
+
+                    <div class="manager-schedule-field">
+                        {{ form.opens_at.label_tag }}
+                        {{ form.opens_at }}
+                        {{ form.opens_at.errors }}
+                    </div>
+
+                    <div class="manager-schedule-field">
+                        {{ form.closes_at.label_tag }}
+                        {{ form.closes_at }}
+                        {{ form.closes_at.errors }}
+                    </div>
+
+                    <div class="manager-schedule-closed">
+                        {{ form.is_closed }}
+                        {{ form.is_closed.label_tag }}
+                        {{ form.is_closed.errors }}
+                    </div>
+
+                    {% for hidden in form.hidden_fields %}
+                    {% if hidden.name != "id" %}
+                    {{ hidden }}
+                    {% endif %}
+                    {% endfor %}
+
+                </div>
+                {% endfor %}
+
+            </div>
+
+            <button type="submit" class="manager-schedule-save">
+                Save Weekly Schedule
+            </button>
+
+        </form>
+
+    </section>
+
+    <!-- Date-specific exceptions -->
+    <section class="manager-schedule-section">
+
+        <h2>Date-specific Exceptions</h2>
+
+        <p class="manager-schedule-description">
+            Add special opening hours or close the restaurant
+            on a specific date. These settings override the weekly schedule.
+        </p>
+
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_exception">
+
+            {% if exception_form.non_field_errors %}
+            <div class="manager-schedule-errors">
+                {{ exception_form.non_field_errors }}
+            </div>
+            {% endif %}
+
+            <div class="manager-schedule-list">
+
+                <div class="manager-schedule-field">
+                    {{ exception_form.date.label_tag }}
+                    {{ exception_form.date }}
+                    {{ exception_form.date.errors }}
+                </div>
+
+                <div class="manager-schedule-closed">
+                    {{ exception_form.is_closed }}
+                    {{ exception_form.is_closed.label_tag }}
+                    {{ exception_form.is_closed.errors }}
+                </div>
+                
+                <div id="exception-opening-time" class="manager-schedule-field">
+                    {{ exception_form.opens_at.label_tag }}
+                    {{ exception_form.opens_at }}
+                    {{ exception_form.opens_at.errors }}
+                </div>
+                
+                <div id="exception-closing-time" class="manager-schedule-field">
+                    {{ exception_form.closes_at.label_tag }}
+                    {{ exception_form.closes_at }}
+                    {{ exception_form.closes_at.errors }}
+                </div>
+
+                <div class="manager-schedule-field">
+                    {{ exception_form.reason.label_tag }}
+                    {{ exception_form.reason }}
+                    {{ exception_form.reason.errors }}
+                </div>
+
+            </div>
+
+            <button type="submit" class="manager-schedule-save">
+                Add Exception
+            </button>
+
+        </form>
+
+    </section>
+
+    <!-- Existing exceptions -->
+    <section class="manager-schedule-section">
+
+        <h2>Existing Exceptions</h2>
+
+        {% if exceptions %}
+        <div class="manager-schedule-list">
+
+            {% for exception in exceptions %}
+            <div class="manager-schedule-row">
+
+                <div class="manager-schedule-day">
+                    <strong>{{ exception.date|date:"d.m.Y" }}</strong>
+                </div>
+
+                <div class="manager-schedule-field">
+                    {% if exception.is_closed %}
+                    <strong>Closed all day</strong>
+                    {% else %}
+                    <strong>
+                        {{ exception.opens_at|time:"H:i" }}
+                        –
+                        {{ exception.closes_at|time:"H:i" }}
+                    </strong>
+                    {% endif %}
+                </div>
+
+                <div class="manager-schedule-field">
+                    {% if exception.reason %}
+                    {{ exception.reason }}
+                    {% else %}
+                    <span>No reason provided</span>
+                    {% endif %}
+                </div>
+                
+                <div class="manager-schedule-actions">
+                
+                    <a href="{% url 'manager_edit_schedule_exception' exception.pk %}" class="manager-schedule-save">
+                        Edit
+                    </a>
+                
+                    <form method="POST" action="{% url 'manager_delete_schedule_exception' exception.pk %}"
+                        onsubmit="return confirm('Are you sure you want to delete this exception?');">
+                        {% csrf_token %}
+                
+                        <button type="submit" class="manager-schedule-delete">
+                            Delete
+                        </button>
+                    </form>
+                
+                </div>
+
+            </div>
+            {% endfor %}
+
+        </div>
+        {% else %}
+        <p class="manager-schedule-description">
+            No date-specific exceptions have been added yet.
+        </p>
+        {% endif %}
+
+    </section>
+
+</div>
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const exceptionAction = document.querySelector(
+            'input[name="action"][value="add_exception"]'
+        );
+
+        if (!exceptionAction) {
+            console.error("Exception form not found.");
+            return;
+        }
+
+        const exceptionForm = exceptionAction.closest("form");
+
+        const closedCheckbox = exceptionForm.querySelector(
+            'input[type="checkbox"]'
+        );
+
+        const openingTime = document.getElementById(
+            "exception-opening-time"
+        );
+
+        const closingTime = document.getElementById(
+            "exception-closing-time"
+        );
+
+        if (!closedCheckbox || !openingTime || !closingTime) {
+            console.error("One or more schedule elements were not found.");
+            return;
+        }
+
+        function toggleExceptionTimes() {
+            const isClosed = closedCheckbox.checked;
+
+            openingTime.style.display = isClosed ? "none" : "block";
+            closingTime.style.display = isClosed ? "none" : "block";
+        }
+
+        closedCheckbox.addEventListener("change", toggleExceptionTimes);
+
+        toggleExceptionTimes();
+    });
+</script>
+{% endblock %}

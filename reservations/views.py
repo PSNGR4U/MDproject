@@ -1,4 +1,5 @@
 from django.db import models
+from django.db import transaction
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -10,12 +11,18 @@ from django.utils.dateparse import parse_date
 from django.db.models import Count, Sum, Case, When, Value, IntegerField
 
 from accounts.decorators import role_required
-from .forms import ReservationForm, ManagerTableAssignmentForm
+from .forms import (
+    ReservationForm,
+    ManagerTableAssignmentForm,
+    RestaurantScheduleFormSet,
+    ScheduleExceptionForm,
+)
 from .models import (
     Reservation,
     ReservationNotification,
     Table,
     RestaurantSchedule,
+    ScheduleException,
 )
 
 from .services import (
@@ -364,22 +371,39 @@ def manager_dashboard(request):
 def manager_timeline(request):
     selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
 
+    exception = ScheduleException.objects.filter(
+        date=selected_date
+    ).first()
+
     schedule = RestaurantSchedule.objects.filter(
         weekday=selected_date.weekday()
     ).first()
+
+    if exception:
+        is_closed = exception.is_closed
+        opening_time = exception.opens_at
+        closing_time = exception.closes_at
+    elif schedule:
+        is_closed = schedule.is_closed
+        opening_time = schedule.opens_at
+        closing_time = schedule.closes_at
+    else:
+        is_closed = True
+        opening_time = None
+        closing_time = None
 
     context = {
         "selected_date": selected_date,
         "previous_date": selected_date - timedelta(days=1),
         "next_date": selected_date + timedelta(days=1),
         "schedule": schedule,
-        "is_closed": not schedule or schedule.is_closed,
+        "is_closed": is_closed,
         "table_rows": [],
         "time_ticks": [],
         "cancelled_reservations": [],
     }
 
-    if not schedule or schedule.is_closed:
+    if is_closed or not opening_time or not closing_time:
         return render(
             request,
             "reservations/manager_timeline.html",
@@ -389,18 +413,18 @@ def manager_timeline(request):
     current_tz = timezone.get_current_timezone()
 
     timeline_start = timezone.make_aware(
-        datetime.combine(selected_date, schedule.opens_at),
+        datetime.combine(selected_date, opening_time),
         current_tz,
     )
 
     closing_date = (
         selected_date + timedelta(days=1)
-        if schedule.closes_at <= schedule.opens_at
+        if closing_time <= opening_time
         else selected_date
     )
 
     timeline_end = timezone.make_aware(
-        datetime.combine(closing_date, schedule.closes_at),
+        datetime.combine(closing_date, closing_time),
         current_tz,
     )
 
@@ -490,3 +514,132 @@ def manager_timeline(request):
         "reservations/manager_timeline.html",
         context,
     )
+
+
+
+@role_required("manager")
+def manager_schedule(request):
+    queryset = RestaurantSchedule.objects.order_by("weekday")
+
+    exceptions = ScheduleException.objects.order_by("date")
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+
+        if action == "save_weekly":
+            formset = RestaurantScheduleFormSet(
+                request.POST,
+                queryset=queryset,
+                prefix="weekly",
+            )
+
+            if formset.is_valid():
+                with transaction.atomic():
+                    formset.save()
+
+                messages.success(
+                    request,
+                    "Weekly schedule has been updated successfully."
+                )
+                return redirect("manager_schedule")
+
+            exception_form = ScheduleExceptionForm()
+
+        elif action == "add_exception":
+            exception_form = ScheduleExceptionForm(
+                request.POST,
+                prefix="exception",
+            )
+
+            formset = RestaurantScheduleFormSet(
+                queryset=queryset,
+                prefix="weekly",
+            )
+
+            if exception_form.is_valid():
+                exception = exception_form.save(commit=False)
+
+                if ScheduleException.objects.filter(
+                    date=exception.date
+                ).exists():
+                    exception_form.add_error(
+                        "date",
+                        "An exception already exists for this date."
+                    )
+                else:
+                    exception.save()
+
+                    messages.success(
+                        request,
+                        "Schedule exception has been added."
+                    )
+                    return redirect("manager_schedule")
+
+        else:
+            formset = RestaurantScheduleFormSet(
+                queryset=queryset,
+                prefix="weekly",
+            )
+            exception_form = ScheduleExceptionForm()
+
+    else:
+        formset = RestaurantScheduleFormSet(
+            queryset=queryset,
+            prefix="weekly",
+        )
+        exception_form = ScheduleExceptionForm()
+
+    return render(
+        request,
+        "reservations/manager_schedule.html",
+        {
+            "formset": formset,
+            "exception_form": exception_form,
+            "exceptions": exceptions,
+        }
+    )
+
+@role_required("manager")
+def manager_edit_schedule_exception(request, pk):
+    exception = get_object_or_404(ScheduleException, pk=pk)
+
+    if request.method == "POST":
+        form = ScheduleExceptionForm(
+            request.POST,
+            instance=exception,
+        )
+
+        if form.is_valid():
+            form.save()
+
+            messages.success(
+                request,
+                "Schedule exception has been updated successfully."
+            )
+            return redirect("manager_schedule")
+
+    else:
+        form = ScheduleExceptionForm(instance=exception)
+
+    return render(
+        request,
+        "reservations/manager_edit_exception.html",
+        {
+            "form": form,
+            "exception": exception,
+        }
+    )
+
+
+@role_required("manager")
+def manager_delete_schedule_exception(request, pk):
+    if request.method == "POST":
+        exception = get_object_or_404(ScheduleException, pk=pk)
+        exception.delete()
+
+        messages.success(
+            request,
+            "Schedule exception has been deleted."
+        )
+
+    return redirect("manager_schedule")

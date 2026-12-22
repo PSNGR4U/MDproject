@@ -13,6 +13,7 @@ from reservations.models import (
     ReservationTable,
     Table,
     RestaurantSchedule,
+    ScheduleException,
 )
 from reservations.services import (
     NoAvailableTablesError,
@@ -227,6 +228,97 @@ class ReservationFormTests(TestCase):
             self.assertFalse(form.is_valid())
             self.assertIn("reservation_date", form.errors)
 
+    def test_closed_exception_rejects_reservation(self):
+        data = self.get_valid_data()
+
+        reservation_date = timezone.localdate() + timedelta(days=1)
+        data["reservation_date"] = reservation_date.isoformat()
+
+        ScheduleException.objects.create(
+            date=reservation_date,
+            is_closed=True,
+            reason="Private event",
+        )
+
+        form = ReservationForm(data=data)
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("reservation_date", form.errors)
+
+    def test_exception_hours_override_weekly_schedule(self):
+        data = self.get_valid_data()
+
+        reservation_date = timezone.localdate() + timedelta(days=1)
+
+        data["reservation_date"] = reservation_date.isoformat()
+        data["reservation_time"] = "15:00"
+
+        ScheduleException.objects.create(
+            date=reservation_date,
+            is_closed=False,
+            opens_at=time(15, 0),
+            closes_at=time(18, 0),
+        )
+
+        form = ReservationForm(data=data)
+
+        self.assertTrue(form.is_valid(), form.errors)
+
+        data["reservation_time"] = "16:30"
+
+        form = ReservationForm(data=data)
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("reservation_time", form.errors)
+
+    def test_exception_can_open_normally_closed_weekday(self):
+        data = self.get_valid_data()
+
+        reservation_date = timezone.localdate() + timedelta(days=1)
+
+        data["reservation_date"] = reservation_date.isoformat()
+        data["reservation_time"] = "12:00"
+
+        RestaurantSchedule.objects.update_or_create(
+            weekday=reservation_date.weekday(),
+            defaults={
+                "is_closed": True,
+                "opens_at": time(0, 0),
+                "closes_at": time(0, 0),
+            },
+        )
+
+        ScheduleException.objects.create(
+            date=reservation_date,
+            is_closed=False,
+            opens_at=time(12, 0),
+            closes_at=time(18, 0),
+        )
+
+        form = ReservationForm(data=data)
+
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_weekly_schedule_is_used_without_exception(self):
+        data = self.get_valid_data()
+
+        reservation_date = timezone.localdate() + timedelta(days=1)
+
+        data["reservation_date"] = reservation_date.isoformat()
+        data["reservation_time"] = "18:30"
+
+        RestaurantSchedule.objects.update_or_create(
+            weekday=reservation_date.weekday(),
+            defaults={
+                "is_closed": False,
+                "opens_at": time(15, 0),
+                "closes_at": time(22, 0),
+            },
+        )
+
+        form = ReservationForm(data=data)
+
+        self.assertTrue(form.is_valid(), form.errors)
 
 
 class ReservationViewTests(TestCase):
@@ -939,6 +1031,56 @@ class ManagerTimelineTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["is_closed"])
+
+    def test_timeline_uses_exception_hours(self):
+        ScheduleException.objects.create(
+            date=self.selected_date,
+            is_closed=False,
+            opens_at=time(16, 0),
+            closes_at=time(20, 0),
+        )
+
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["is_closed"])
+
+        self.assertEqual(
+            timezone.localtime(
+                response.context["timeline_start"]
+            ).time(),
+            time(16, 0),
+        )
+
+        self.assertEqual(
+            timezone.localtime(
+                response.context["timeline_end"]
+            ).time(),
+            time(20, 0),
+        )
+
+    def test_closed_exception_closes_timeline(self):
+        ScheduleException.objects.create(
+            date=self.selected_date,
+            is_closed=True,
+            reason="Private event",
+        )
+
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["is_closed"])
+        self.assertEqual(response.context["time_ticks"], [])
 
 class ManagerPastReservationProtectionTests(TestCase):
 
