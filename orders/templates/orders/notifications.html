@@ -5,38 +5,85 @@
     <div class="md-notif-card">
         <div class="md-section-head">
             <div>
-                <h1>Notifications</h1>
-                <p>Powiadomienia o statusie Twoich zamówień</p>
+                <h1>Powiadomienia</h1>
+                <p>Aktualizacje dotyczące Twoich zamówień i rezerwacji</p>
             </div>
-            <a href="{% url 'my_orders' %}" class="btn btn-outline">Moje zamówienia</a>
+            <a href="{% url 'my_orders' %}" class="btn btn-outline">
+                Moje zamówienia
+            </a>
         </div>
 
         {% if notifications %}
-            <div class="md-notif-list">
-                {% for notification in notifications %}
-                <article class="md-notif-item {% if not notification.is_read %}is-unread{% endif %}">
-                    <div class="md-notif-body">
-                        <div class="md-notif-top-line">
-                            <span class="md-notif-pill-unread">Gotowe</span>
-                            <span class="md-notif-date">{{ notification.created_at|date:"d.m.Y H:i" }}</span>
-                        </div>
-                        <p class="md-notif-msg">Zamówienie #{{ notification.order.id }} jest gotowe do odbioru!</p>
-                        <p class="md-notif-sub">Status: {{ notification.order.get_status_display }} • Suma: {{ notification.order.total_price }} zł</p>
+        <div class="md-notif-list">
+            {% for notification in notifications %}
+            <article class="md-notif-item {% if not notification.is_read %}is-unread{% endif %}">
+                <div class="md-notif-body">
+                    <div class="md-notif-top-line">
+                        {% if notification.order %}
+                        <span class="md-notif-pill-unread">Zamówienie gotowe</span>
+                        {% else %}
+                        {% if notification.event == "confirmed" %}
+                        <span class="md-notif-pill-unread">Rezerwacja potwierdzona</span>
+                        {% else %}
+                        <span class="md-notif-pill-unread">Rezerwacja anulowana</span>
+                        {% endif %}
+                        {% endif %}
+
+                        <span class="md-notif-date">
+                            {{ notification.created_at|date:"d.m.Y H:i" }}
+                        </span>
                     </div>
 
-                    <div class="md-notif-actions">
-                        <a href="{% url 'order_detail' notification.order.id %}" class="btn btn-primary">View order</a>
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
+                    {% if notification.order %}
+                    <p class="md-notif-msg">
+                        Zamówienie #{{ notification.order.id }} jest gotowe do odbioru!
+                    </p>
+                    <p class="md-notif-sub">
+                        Status: {{ notification.order.get_status_display }}
+                        • Suma: {{ notification.order.total_price }} zł
+                    </p>
+                    {% else %}
+                    {% if notification.event == "confirmed" %}
+                    <p class="md-notif-msg">
+                        Twoja rezerwacja #{{ notification.reservation.id }} została potwierdzona!
+                    </p>
+                    {% else %}
+                    <p class="md-notif-msg">
+                        Twoja rezerwacja #{{ notification.reservation.id }} została anulowana.
+                    </p>
+                    {% endif %}
+
+                    <p class="md-notif-sub">
+                        Data: {{ notification.reservation.start_at|date:"d.m.Y" }}
+                        • Godzina: {{ notification.reservation.start_at|date:"H:i" }}
+                        • Liczba gości: {{ notification.reservation.guests_count }}
+                    </p>
+                    {% endif %}
+                </div>
+
+                <div class="md-notif-actions">
+                    {% if notification.order %}
+                    <a href="{% url 'order_detail' notification.order.id %}" class="btn btn-primary">
+                        Zobacz zamówienie
+                    </a>
+                    {% else %}
+                    <a href="{% url 'reservation_detail' notification.reservation.id %}" class="btn btn-primary">
+                        Zobacz rezerwację
+                    </a>
+                    {% endif %}
+                </div>
+            </article>
+            {% endfor %}
+        </div>
         {% else %}
-            <div class="md-cart-empty">
-                <div class="md-cart-empty-icon">🔔</div>
-                <h2>Brak powiadomień</h2>
-                <p>Gdy Twoje zamówienie będzie gotowe do odbioru, pojawi się tutaj powiadomienie.</p>
-                <a href="{% url 'menu' %}" class="btn btn-primary">Przejdź do menu</a>
-            </div>
+        <div class="md-cart-empty">
+            <div class="md-cart-empty-icon">🔔</div>
+            <h2>Brak powiadomień</h2>
+            <p>Informacje o gotowych zamówieniach i zmianach statusu rezerwacji pojawią się tutaj.</p>
+            <a href="{% url 'menu' %}" class="btn btn-primary">
+                Przejdź do menu
+            </a>
+        </div>
         {% endif %}
     </div>
 </div>

@@ -6,6 +6,7 @@ from accounts.decorators import role_required
 from cart.cart import Cart
 from .forms import OrderCreateForm, OrderStatusForm
 from .models import Order, OrderItem, OrderNotification
+from reservations.models import ReservationNotification
 
 
 @login_required(login_url='login')
@@ -86,20 +87,42 @@ def order_detail(request, pk):
 
 @login_required(login_url='login')
 def notifications(request):
-    user_notifications = OrderNotification.objects.filter(
-        order__user=request.user
-    ).select_related(
-        'order'
-    ).order_by('-created_at')
+    order_notifications = list(
+        OrderNotification.objects.filter(
+            order__user=request.user
+        ).select_related(
+            'order'
+        )
+    )
 
-    user_notifications.filter(
-        is_read=False
-    ).update(is_read=True)
+    reservation_notifications = list(
+        ReservationNotification.objects.filter(
+            reservation__user=request.user
+        ).select_related(
+            'reservation'
+        )
+    )
+
+    for notification in order_notifications:
+        if not notification.is_read:
+            notification.is_read = True
+            notification.save(update_fields=['is_read'])
+
+    for notification in reservation_notifications:
+        if not notification.is_read:
+            notification.is_read = True
+            notification.save(update_fields=['is_read'])
+
+    all_notifications = sorted(
+        order_notifications + reservation_notifications,
+        key=lambda notification: notification.created_at,
+        reverse=True
+    )
 
     return render(
         request,
         'orders/notifications.html',
-        {'notifications': user_notifications}
+        {'notifications': all_notifications}
     )
 
 @role_required('manager', 'cook')

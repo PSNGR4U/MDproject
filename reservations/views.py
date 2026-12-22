@@ -11,7 +11,12 @@ from django.db.models import Count, Sum, Case, When, Value, IntegerField
 
 from accounts.decorators import role_required
 from .forms import ReservationForm, ManagerTableAssignmentForm
-from .models import Reservation, Table, RestaurantSchedule
+from .models import (
+    Reservation,
+    ReservationNotification,
+    Table,
+    RestaurantSchedule,
+)
 
 from .services import (
     NoAvailableTablesError,
@@ -195,6 +200,10 @@ def manager_confirm_reservation(request, pk):
 
     reservation.status = Reservation.Status.CONFIRMED
     reservation.save(update_fields=["status"])
+    ReservationNotification.objects.create(
+        reservation=reservation,
+        event=ReservationNotification.Event.CONFIRMED
+    )
 
     messages.success(
         request,
@@ -228,6 +237,10 @@ def manager_cancel_reservation(request, pk):
 
     reservation.status = Reservation.Status.CANCELLED
     reservation.save(update_fields=["status"])
+    ReservationNotification.objects.create(
+        reservation=reservation,
+        event=ReservationNotification.Event.CANCELLED
+    )
 
     messages.success(
         request,
