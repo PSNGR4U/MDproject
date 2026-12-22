@@ -2231,3 +2231,164 @@ body:has(.manager-dashboard) {
         flex-direction: column;
     }
 }
+
+/* Manager Schedule */
+
+.manager-schedule-section {
+    background: #fff;
+    padding: 30px;
+    border-radius: 12px;
+    border: 1px solid #e5e1d8;
+}
+
+.manager-schedule-section h2 {
+    color: #173f2b;
+    margin: 0 0 10px;
+}
+
+.manager-schedule-description {
+    color: #666;
+    margin-bottom: 25px;
+}
+
+.manager-schedule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.manager-schedule-row {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr 1fr;
+    align-items: center;
+    gap: 20px;
+    padding: 18px;
+    background: #f8f7f2;
+    border: 1px solid #e5e1d8;
+    border-radius: 8px;
+}
+
+.manager-schedule-day strong {
+    color: #173f2b;
+    font-size: 16px;
+}
+
+.manager-schedule-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.manager-schedule-field label {
+    color: #555;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.manager-schedule-field input[type="time"] {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #d5d2c9;
+    border-radius: 6px;
+    background: #fff;
+    font-size: 14px;
+}
+
+.manager-schedule-closed {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #555;
+}
+
+.manager-schedule-closed input {
+    width: 17px;
+    height: 17px;
+    accent-color: #173f2b;
+}
+
+.manager-schedule-save {
+    margin-top: 25px;
+    padding: 12px 24px;
+    background: #173f2b;
+    color: #fff;
+    border: none;
+    border-radius: 7px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.manager-schedule-save:hover {
+    background: #2f6b45;
+}
+
+.manager-schedule-errors {
+    margin-bottom: 15px;
+    padding: 12px;
+    background: #fcebea;
+    color: #a12622;
+    border-radius: 7px;
+}
+
+.manager-schedule-row ul.errorlist {
+    color: #a12622;
+    font-size: 12px;
+    list-style: none;
+    padding: 0;
+    margin: 5px 0 0;
+}
+
+@media (max-width: 768px) {
+    .manager-schedule-section {
+        padding: 18px;
+    }
+
+    .manager-schedule-row {
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+    }
+
+    .manager-schedule-day {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 480px) {
+    .manager-schedule-row {
+        grid-template-columns: 1fr;
+    }
+
+    .manager-schedule-day {
+        grid-column: auto;
+    }
+}
+
+.manager-schedule-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.manager-schedule-actions form {
+    margin: 0;
+}
+
+.manager-schedule-actions a {
+    text-decoration: none;
+}
+
+.manager-schedule-delete {
+    background-color: #a83232;
+    color: white;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.manager-schedule-delete:hover {
+    background-color: #842626;
+}

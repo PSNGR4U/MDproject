@@ -6,6 +6,7 @@ from .models import (
     ReservationTable,
     RestaurantSchedule,
     Table,
+    ScheduleException,
 )
 
 
@@ -56,3 +57,19 @@ class RestaurantScheduleAdmin(admin.ModelAdmin):
     )
     list_filter = ("is_closed",)
     ordering = ("weekday",)
+
+
+@admin.register(ScheduleException)
+class ScheduleExceptionAdmin(admin.ModelAdmin):
+    list_display = (
+        "date",
+        "is_closed",
+        "opens_at",
+        "closes_at",
+        "reason",
+    )
+
+    list_filter = ("is_closed",)
+    search_fields = ("reason",)
+    ordering = ("date",)
+    date_hierarchy = "date"
