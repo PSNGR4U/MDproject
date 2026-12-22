@@ -7,15 +7,17 @@ from datetime import datetime, time, timedelta
 
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from django.db.models import Count, Sum
+from django.db.models import Count, Sum, Case, When, Value, IntegerField
 
 from accounts.decorators import role_required
-from .forms import ReservationForm
+from .forms import ReservationForm, ManagerTableAssignmentForm
 from .models import Reservation, Table, RestaurantSchedule
 
 from .services import (
     NoAvailableTablesError,
     assign_tables_to_reservation,
+    TableAssignmentError,
+    manually_assign_tables_to_reservation,
 )
 
 
@@ -140,6 +142,156 @@ def cancel_reservation(request, pk):
     )
 
     return redirect("my_reservations")
+
+
+@role_required("manager")
+def manager_reservations(request):
+    now = timezone.now()
+
+    reservations = (
+        Reservation.objects
+        .select_related("user")
+        .prefetch_related("reservation_tables__table")
+        .annotate(
+            date_group=Case(
+                When(start_at__gte=now, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by(
+            "date_group",
+            "start_at"
+        )
+    )
+
+    return render(
+        request,
+        "reservations/manager_reservations.html",
+        {
+            "reservations": reservations,
+            "now": now,
+        }
+    )
+
+@role_required("manager")
+@require_POST
+def manager_confirm_reservation(request, pk):
+    reservation = get_object_or_404(Reservation, pk=pk)
+
+    if reservation.end_at <= timezone.now():
+        messages.error(
+            request,
+            "Past reservations cannot be confirmed."
+        )
+        return redirect("manager_reservations")
+
+    if reservation.status != Reservation.Status.PENDING:
+        messages.error(
+            request,
+            "Only pending reservations can be confirmed."
+        )
+        return redirect("manager_reservations")
+
+    reservation.status = Reservation.Status.CONFIRMED
+    reservation.save(update_fields=["status"])
+
+    messages.success(
+        request,
+        "Reservation confirmed successfully."
+    )
+
+    return redirect("manager_reservations")
+
+
+@role_required("manager")
+@require_POST
+def manager_cancel_reservation(request, pk):
+    reservation = get_object_or_404(Reservation, pk=pk)
+
+    if reservation.end_at <= timezone.now():
+        messages.error(
+            request,
+            "Past reservations cannot be cancelled."
+        )
+        return redirect("manager_reservations")
+
+    if reservation.status not in [
+        Reservation.Status.PENDING,
+        Reservation.Status.CONFIRMED,
+    ]:
+        messages.error(
+            request,
+            "This reservation cannot be cancelled."
+        )
+        return redirect("manager_reservations")
+
+    reservation.status = Reservation.Status.CANCELLED
+    reservation.save(update_fields=["status"])
+
+    messages.success(
+        request,
+        "Reservation cancelled successfully."
+    )
+
+    return redirect("manager_reservations")
+
+@role_required("manager")
+def manager_assign_tables(request, pk):
+    reservation = get_object_or_404(
+        Reservation.objects.prefetch_related(
+            "reservation_tables__table"
+        ),
+        pk=pk
+    )
+
+    if reservation.end_at <= timezone.now():
+        messages.error(
+            request,
+            "Tables cannot be changed for a past reservation."
+        )
+        return redirect("manager_reservations")
+
+    if reservation.status not in [
+        Reservation.Status.PENDING,
+        Reservation.Status.CONFIRMED,
+    ]:
+        messages.error(
+            request,
+            "Tables cannot be changed for this reservation."
+        )
+        return redirect("manager_reservations")
+
+    form = ManagerTableAssignmentForm(
+        request.POST or None,
+        reservation=reservation
+    )
+
+    if request.method == "POST" and form.is_valid():
+        try:
+            manually_assign_tables_to_reservation(
+                reservation,
+                form.cleaned_data["tables"]
+            )
+
+        except TableAssignmentError as error:
+            form.add_error("tables", str(error))
+
+        else:
+            messages.success(
+                request,
+                "Tables assigned successfully."
+            )
+            return redirect("manager_reservations")
+
+    return render(
+        request,
+        "reservations/manager_assign_tables.html",
+        {
+            "reservation": reservation,
+            "form": form,
+        }
+    )
 
 @role_required("manager")
 def manager_dashboard(request):

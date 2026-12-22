@@ -939,3 +939,121 @@ class ManagerTimelineTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["is_closed"])
+
+class ManagerPastReservationProtectionTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.manager = User.objects.create_user(
+            username="past_reservation_manager",
+            password="testpassword123",
+            role="manager",
+        )
+
+        self.customer = User.objects.create_user(
+            username="past_reservation_customer",
+            password="testpassword123",
+        )
+
+        Table.objects.update(is_active=False)
+
+        self.table1 = Table.objects.create(
+            number=101,
+            capacity=4,
+            is_active=True,
+        )
+
+        self.table2 = Table.objects.create(
+            number=102,
+            capacity=4,
+            is_active=True,
+        )
+
+        self.start_at = timezone.now() - timedelta(hours=3)
+        self.end_at = timezone.now() - timedelta(hours=1)
+
+        self.reservation = Reservation.objects.create(
+            user=self.customer,
+            customer_name="Past Customer",
+            phone="+48123456789",
+            start_at=self.start_at,
+            end_at=self.end_at,
+            guests_count=2,
+            status=Reservation.Status.PENDING,
+        )
+
+        ReservationTable.objects.create(
+            reservation=self.reservation,
+            table=self.table1,
+        )
+
+        self.client.force_login(self.manager)
+
+    def test_manager_cannot_confirm_past_reservation(self):
+        response = self.client.post(
+            reverse(
+                "manager_confirm_reservation",
+                kwargs={"pk": self.reservation.pk},
+            )
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("manager_reservations"),
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.PENDING,
+        )
+
+    def test_manager_cannot_cancel_past_reservation(self):
+        response = self.client.post(
+            reverse(
+                "manager_cancel_reservation",
+                kwargs={"pk": self.reservation.pk},
+            )
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("manager_reservations"),
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.PENDING,
+        )
+
+    def test_manager_cannot_change_tables_for_past_reservation(self):
+        response = self.client.post(
+            reverse(
+                "manager_assign_tables",
+                kwargs={"pk": self.reservation.pk},
+            ),
+            {
+                "tables": [self.table2.pk],
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("manager_reservations"),
+        )
+
+        assigned_tables = list(
+            self.reservation.reservation_tables.values_list(
+                "table_id",
+                flat=True,
+            )
+        )
+
+        self.assertEqual(
+            assigned_tables,
+            [self.table1.pk],
+        )
