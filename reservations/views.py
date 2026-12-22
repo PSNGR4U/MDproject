@@ -3,12 +3,15 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.views.decorators.http import require_POST
+from datetime import datetime, time, timedelta
+
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.db.models import Count, Sum
 
 from accounts.decorators import role_required
 from .forms import ReservationForm
-from .models import Reservation, Table
+from .models import Reservation, Table, RestaurantSchedule
 
 from .services import (
     NoAvailableTablesError,
@@ -189,4 +192,136 @@ def manager_dashboard(request):
         request,
         "reservations/manager_dashboard.html",
         context
+    )
+
+
+@role_required("manager")
+def manager_timeline(request):
+    selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
+
+    schedule = RestaurantSchedule.objects.filter(
+        weekday=selected_date.weekday()
+    ).first()
+
+    context = {
+        "selected_date": selected_date,
+        "previous_date": selected_date - timedelta(days=1),
+        "next_date": selected_date + timedelta(days=1),
+        "schedule": schedule,
+        "is_closed": not schedule or schedule.is_closed,
+        "table_rows": [],
+        "time_ticks": [],
+        "cancelled_reservations": [],
+    }
+
+    if not schedule or schedule.is_closed:
+        return render(
+            request,
+            "reservations/manager_timeline.html",
+            context,
+        )
+
+    current_tz = timezone.get_current_timezone()
+
+    timeline_start = timezone.make_aware(
+        datetime.combine(selected_date, schedule.opens_at),
+        current_tz,
+    )
+
+    closing_date = (
+        selected_date + timedelta(days=1)
+        if schedule.closes_at <= schedule.opens_at
+        else selected_date
+    )
+
+    timeline_end = timezone.make_aware(
+        datetime.combine(closing_date, schedule.closes_at),
+        current_tz,
+    )
+
+    timeline_duration = (timeline_end - timeline_start).total_seconds()
+
+    reservations = Reservation.objects.filter(
+        start_at__lt=timeline_end,
+        end_at__gt=timeline_start,
+    ).prefetch_related("reservation_tables__table").order_by("start_at")
+
+    active_reservations = [
+        reservation
+        for reservation in reservations
+        if reservation.status in [
+            Reservation.Status.PENDING,
+            Reservation.Status.CONFIRMED,
+        ]
+    ]
+
+    cancelled_reservations = [
+        reservation
+        for reservation in reservations
+        if reservation.status == Reservation.Status.CANCELLED
+    ]
+
+    table_rows = []
+
+    active_tables = Table.objects.filter(
+        is_active=True
+    ).order_by("number")
+
+    for table in active_tables:
+        blocks = []
+
+        for reservation in active_reservations:
+            assigned_table_ids = [
+                assignment.table_id
+                for assignment in reservation.reservation_tables.all()
+            ]
+
+            if table.id not in assigned_table_ids:
+                continue
+
+            visible_start = max(reservation.start_at, timeline_start)
+            visible_end = min(reservation.end_at, timeline_end)
+
+            offset = (visible_start - timeline_start).total_seconds()
+            duration = (visible_end - visible_start).total_seconds()
+
+            left = offset / timeline_duration * 100
+            width = duration / timeline_duration * 100
+
+            blocks.append({
+                "reservation": reservation,
+                "left": left,
+                "width": width,
+            })
+
+        table_rows.append({
+            "table": table,
+            "blocks": blocks,
+        })
+
+    time_ticks = []
+    tick = timeline_start
+
+    while tick <= timeline_end:
+        offset = (tick - timeline_start).total_seconds()
+
+        time_ticks.append({
+            "label": timezone.localtime(tick).strftime("%H:%M"),
+            "position": offset / timeline_duration * 100,
+        })
+
+        tick += timedelta(minutes=30)
+
+    context.update({
+        "timeline_start": timeline_start,
+        "timeline_end": timeline_end,
+        "table_rows": table_rows,
+        "time_ticks": time_ticks,
+        "cancelled_reservations": cancelled_reservations,
+    })
+
+    return render(
+        request,
+        "reservations/manager_timeline.html",
+        context,
     )

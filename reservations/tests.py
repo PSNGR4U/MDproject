@@ -1,5 +1,5 @@
 ﻿
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, time
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -8,7 +8,12 @@ from django.utils import timezone
 from django.urls import reverse
 
 from .forms import ReservationForm
-from reservations.models import Reservation, ReservationTable, Table
+from reservations.models import (
+    Reservation,
+    ReservationTable,
+    Table,
+    RestaurantSchedule,
+)
 from reservations.services import (
     NoAvailableTablesError,
     find_available_tables,
@@ -739,3 +744,198 @@ class TableAssignmentTests(TestCase):
             reservation.reservation_tables.count(),
             1
         )
+
+
+class ManagerTimelineTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.manager = User.objects.create_user(
+            username="timeline_manager",
+            password="testpassword123",
+            role="manager",
+        )
+
+        self.customer = User.objects.create_user(
+            username="timeline_customer",
+            password="testpassword123",
+        )
+
+        self.selected_date = timezone.localdate() + timedelta(days=1)
+
+        self.schedule, created = RestaurantSchedule.objects.update_or_create(
+            weekday=self.selected_date.weekday(),
+            defaults={
+                "opens_at": time(15, 0),
+                "closes_at": time(22, 0),
+                "is_closed": False,
+            },
+        )
+
+        self.table1 = Table.objects.create(
+            number=101,
+            capacity=4,
+            is_active=True,
+        )
+
+        self.table2 = Table.objects.create(
+            number=110,
+            capacity=8,
+            is_active=True,
+        )
+
+        self.start_at = timezone.make_aware(
+            datetime.combine(self.selected_date, time(18, 0))
+        )
+
+        self.end_at = self.start_at + timedelta(hours=2)
+
+    def create_reservation(self, status, guests_count=2):
+        reservation = Reservation.objects.create(
+            user=self.customer,
+            customer_name="Test Customer",
+            phone="+48123456789",
+            start_at=self.start_at,
+            end_at=self.end_at,
+            guests_count=guests_count,
+            status=status,
+        )
+
+        return reservation
+
+    def test_manager_can_open_timeline(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["selected_date"],
+            self.selected_date,
+        )
+
+    def test_customer_cannot_open_timeline(self):
+        self.client.force_login(self.customer)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertNotEqual(response.status_code, 200)
+
+    def test_pending_reservation_appears_on_assigned_table(self):
+        reservation = self.create_reservation(
+            Reservation.Status.PENDING
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=self.table1,
+        )
+
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        table_row = next(
+            row for row in response.context["table_rows"]
+            if row["table"].id == self.table1.id
+        )
+
+        self.assertEqual(len(table_row["blocks"]), 1)
+        self.assertEqual(
+            table_row["blocks"][0]["reservation"],
+            reservation,
+        )
+
+    def test_multi_table_reservation_appears_on_both_tables(self):
+        reservation = self.create_reservation(
+            Reservation.Status.PENDING,
+            guests_count=11,
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=self.table1,
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=self.table2,
+        )
+
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        for table in [self.table1, self.table2]:
+            table_row = next(
+                row for row in response.context["table_rows"]
+                if row["table"].id == table.id
+            )
+
+            self.assertEqual(len(table_row["blocks"]), 1)
+            self.assertEqual(
+                table_row["blocks"][0]["reservation"],
+                reservation,
+            )
+
+    def test_cancelled_reservation_is_displayed_separately(self):
+        reservation = self.create_reservation(
+            Reservation.Status.CANCELLED
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=self.table1,
+        )
+
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertIn(
+            reservation,
+            response.context["cancelled_reservations"],
+        )
+
+        table_row = next(
+            row for row in response.context["table_rows"]
+            if row["table"].id == self.table1.id
+        )
+
+        self.assertEqual(table_row["blocks"], [])
+
+    def test_closed_day_displays_closed_message(self):
+        self.schedule.is_closed = True
+        self.schedule.save()
+
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("manager_timeline"),
+            {"date": self.selected_date.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["is_closed"])
