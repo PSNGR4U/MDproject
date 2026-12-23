@@ -30,6 +30,7 @@ from .services import (
     assign_tables_to_reservation,
     TableAssignmentError,
     manually_assign_tables_to_reservation,
+    find_schedule_exception_conflicts,
 )
 
 
@@ -520,8 +521,8 @@ def manager_timeline(request):
 @role_required("manager")
 def manager_schedule(request):
     queryset = RestaurantSchedule.objects.order_by("weekday")
-
     exceptions = ScheduleException.objects.order_by("date")
+    conflicts = []
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -567,13 +568,25 @@ def manager_schedule(request):
                         "An exception already exists for this date."
                     )
                 else:
-                    exception.save()
-
-                    messages.success(
-                        request,
-                        "Schedule exception has been added."
+                    conflicts = find_schedule_exception_conflicts(
+                        exception
                     )
-                    return redirect("manager_schedule")
+
+                    if conflicts:
+                        exception_form.add_error(
+                            None,
+                            "This schedule exception conflicts with "
+                            "existing reservations. Please cancel or "
+                            "resolve the conflicting reservations first."
+                        )
+                    else:
+                        exception.save()
+
+                        messages.success(
+                            request,
+                            "Schedule exception has been added."
+                        )
+                        return redirect("manager_schedule")
 
         else:
             formset = RestaurantScheduleFormSet(
@@ -596,12 +609,14 @@ def manager_schedule(request):
             "formset": formset,
             "exception_form": exception_form,
             "exceptions": exceptions,
+            "conflicts": conflicts,
         }
     )
 
 @role_required("manager")
 def manager_edit_schedule_exception(request, pk):
     exception = get_object_or_404(ScheduleException, pk=pk)
+    conflicts = []
 
     if request.method == "POST":
         form = ScheduleExceptionForm(
@@ -610,13 +625,27 @@ def manager_edit_schedule_exception(request, pk):
         )
 
         if form.is_valid():
-            form.save()
+            updated_exception = form.save(commit=False)
 
-            messages.success(
-                request,
-                "Schedule exception has been updated successfully."
+            conflicts = find_schedule_exception_conflicts(
+                updated_exception
             )
-            return redirect("manager_schedule")
+
+            if conflicts:
+                form.add_error(
+                    None,
+                    "This schedule exception conflicts with "
+                    "existing reservations. Please cancel or "
+                    "resolve the conflicting reservations first."
+                )
+            else:
+                updated_exception.save()
+
+                messages.success(
+                    request,
+                    "Schedule exception has been updated successfully."
+                )
+                return redirect("manager_schedule")
 
     else:
         form = ScheduleExceptionForm(instance=exception)
@@ -627,6 +656,7 @@ def manager_edit_schedule_exception(request, pk):
         {
             "form": form,
             "exception": exception,
+            "conflicts": conflicts,
         }
     )
 

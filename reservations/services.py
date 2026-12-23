@@ -1,12 +1,15 @@
+from datetime import datetime, timedelta
 from itertools import combinations
 
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from .models import (
     Reservation,
     ReservationAllocationLock,
     ReservationTable,
+    ScheduleException,
     Table,
 )
 
@@ -175,3 +178,75 @@ def manually_assign_tables_to_reservation(reservation, selected_tables):
     ])
 
     return reservation_tables
+
+def find_schedule_exception_conflicts(exception):
+    current_tz = timezone.get_current_timezone()
+
+    day_start = timezone.make_aware(
+        datetime.combine(exception.date, datetime.min.time()),
+        current_tz,
+    )
+
+    next_day_start = timezone.make_aware(
+        datetime.combine(
+            exception.date + timedelta(days=1),
+            datetime.min.time(),
+        ),
+        current_tz,
+    )
+
+    reservations = Reservation.objects.filter(
+        start_at__lt=next_day_start,
+        end_at__gt=day_start,
+        status__in=[
+            Reservation.Status.PENDING,
+            Reservation.Status.CONFIRMED,
+        ],
+    ).order_by("start_at")
+
+    # Every reservation overlapping a closed day conflicts.
+    if exception.is_closed:
+        return list(reservations)
+
+    opening_time = exception.opens_at
+    closing_time = exception.closes_at
+
+    # Incomplete opening hours: treat all reservations as conflicts.
+    if not opening_time or not closing_time:
+        return list(reservations)
+
+    opening_at = timezone.make_aware(
+        datetime.combine(exception.date, opening_time),
+        current_tz,
+    )
+
+    closing_date = exception.date
+
+    # Closing at or before opening means midnight next day.
+    if closing_time <= opening_time:
+        closing_date += timedelta(days=1)
+
+    closing_at = timezone.make_aware(
+        datetime.combine(closing_date, closing_time),
+        current_tz,
+    )
+
+    conflicts = []
+
+    for reservation in reservations:
+        reservation_start = timezone.localtime(
+            reservation.start_at,
+            current_tz,
+        )
+        reservation_end = timezone.localtime(
+            reservation.end_at,
+            current_tz,
+        )
+
+        if (
+            reservation_start < opening_at
+            or reservation_end > closing_at
+        ):
+            conflicts.append(reservation)
+
+    return conflicts

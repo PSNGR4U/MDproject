@@ -29,6 +29,47 @@
             </div>
             {% endif %}
 
+            {% if conflicts %}
+            <div class="manager-schedule-section">
+                <h3>Conflicting Reservations</h3>
+
+                <p class="manager-schedule-description">
+                    The schedule cannot be saved until these reservations
+                    are cancelled or otherwise resolved.
+                </p>
+
+                <div class="manager-schedule-list">
+                    {% for reservation in conflicts %}
+                    <div class="manager-schedule-row">
+
+                        <div class="manager-schedule-field">
+                            <strong>{{ reservation.customer_name }}</strong>
+                        </div>
+
+                        <div class="manager-schedule-field">
+                            {{ reservation.start_at|date:"d.m.Y H:i" }}
+                            –
+                            {{ reservation.end_at|date:"H:i" }}
+                        </div>
+
+                        <div class="manager-schedule-field">
+                            Guests: {{ reservation.guests_count }}
+                        </div>
+
+                        <div class="manager-schedule-field">
+                            {{ reservation.get_status_display }}
+                        </div>
+
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <a href="{% url 'manager_reservations' %}" class="manager-schedule-save">
+                    Manage Reservations
+                </a>
+            </div>
+            {% endif %}
+
             <div class="manager-schedule-list">
 
                 <div class="manager-schedule-field">

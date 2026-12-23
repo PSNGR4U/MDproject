@@ -8,12 +8,13 @@ from django.utils import timezone
 from django.urls import reverse
 
 from .forms import ReservationForm
-from reservations.models import (
+from .models import (
     Reservation,
     ReservationTable,
     Table,
     RestaurantSchedule,
     ScheduleException,
+    ReservationNotification,
 )
 from reservations.services import (
     NoAvailableTablesError,
@@ -1198,4 +1199,298 @@ class ManagerPastReservationProtectionTests(TestCase):
         self.assertEqual(
             assigned_tables,
             [self.table1.pk],
+        )
+
+class ManagerScheduleExceptionConflictTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.manager = User.objects.create_user(
+            username="schedule_conflict_manager",
+            password="testpassword123",
+            role="manager",
+        )
+
+        self.customer = User.objects.create_user(
+            username="schedule_conflict_customer",
+            password="testpassword123",
+        )
+
+        self.selected_date = timezone.localdate() + timedelta(days=5)
+
+        self.start_at = timezone.make_aware(
+            datetime.combine(
+                self.selected_date,
+                time(18, 0),
+            )
+        )
+
+        self.end_at = self.start_at + timedelta(hours=2)
+
+        self.client.force_login(self.manager)
+
+    def create_reservation(
+        self,
+        status=Reservation.Status.PENDING,
+        start_at=None,
+        end_at=None,
+    ):
+        return Reservation.objects.create(
+            user=self.customer,
+            customer_name="Test Customer",
+            phone="+48123456789",
+            start_at=start_at or self.start_at,
+            end_at=end_at or self.end_at,
+            guests_count=3,
+            status=status,
+        )
+
+    def post_new_exception(
+        self,
+        is_closed=False,
+        opens_at="15:00",
+        closes_at="22:00",
+    ):
+        data = {
+            "action": "add_exception",
+            "exception-date": self.selected_date.isoformat(),
+            "exception-reason": "Test exception",
+        }
+
+        if is_closed:
+            data["exception-is_closed"] = "on"
+        else:
+            data["exception-opens_at"] = opens_at
+            data["exception-closes_at"] = closes_at
+
+        return self.client.post(
+            reverse("manager_schedule"),
+            data,
+        )
+
+    def test_closed_day_is_blocked_by_active_reservation(self):
+        reservation = self.create_reservation()
+
+        response = self.post_new_exception(is_closed=True)
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertFalse(
+            ScheduleException.objects.filter(
+                date=self.selected_date
+            ).exists()
+        )
+
+        self.assertEqual(
+            response.context["conflicts"],
+            [reservation],
+        )
+
+    def test_shortened_hours_are_blocked_by_conflicting_reservation(self):
+        reservation = self.create_reservation()
+
+        response = self.post_new_exception(
+            opens_at="19:00",
+            closes_at="22:00",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertFalse(
+            ScheduleException.objects.filter(
+                date=self.selected_date
+            ).exists()
+        )
+
+        self.assertEqual(
+            response.context["conflicts"],
+            [reservation],
+        )
+
+    def test_exception_is_saved_when_reservation_fits(self):
+        self.create_reservation()
+
+        response = self.post_new_exception(
+            opens_at="15:00",
+            closes_at="22:00",
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("manager_schedule"),
+        )
+
+        exception = ScheduleException.objects.get(
+            date=self.selected_date
+        )
+
+        self.assertEqual(exception.opens_at, time(15, 0))
+        self.assertEqual(exception.closes_at, time(22, 0))
+
+    def test_cancelled_reservation_does_not_block_exception(self):
+        self.create_reservation(
+            status=Reservation.Status.CANCELLED
+        )
+
+        response = self.post_new_exception(is_closed=True)
+
+        self.assertRedirects(
+            response,
+            reverse("manager_schedule"),
+        )
+
+        exception = ScheduleException.objects.get(
+            date=self.selected_date
+        )
+
+        self.assertTrue(exception.is_closed)
+
+    def test_edit_exception_is_blocked_by_conflicting_reservation(self):
+        exception = ScheduleException.objects.create(
+            date=self.selected_date,
+            is_closed=False,
+            opens_at=time(15, 0),
+            closes_at=time(22, 0),
+        )
+
+        reservation = self.create_reservation()
+
+        response = self.client.post(
+            reverse(
+                "manager_edit_schedule_exception",
+                kwargs={"pk": exception.pk},
+            ),
+            {
+                "date": self.selected_date.isoformat(),
+                "opens_at": "19:00",
+                "closes_at": "22:00",
+                "reason": "Updated exception",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        exception.refresh_from_db()
+
+        self.assertEqual(exception.opens_at, time(15, 0))
+        self.assertEqual(exception.closes_at, time(22, 0))
+
+        self.assertEqual(
+            response.context["conflicts"],
+            [reservation],
+        )
+
+    def test_manager_can_save_exception_after_cancelling_reservation(self):
+        reservation = self.create_reservation()
+
+        cancel_response = self.client.post(
+            reverse(
+                "manager_cancel_reservation",
+                kwargs={"pk": reservation.pk},
+            )
+        )
+
+        self.assertRedirects(
+            cancel_response,
+            reverse("manager_reservations"),
+        )
+
+        reservation.refresh_from_db()
+
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.CANCELLED,
+        )
+
+        self.assertTrue(
+            ReservationNotification.objects.filter(
+                reservation=reservation,
+                event=ReservationNotification.Event.CANCELLED,
+            ).exists()
+        )
+
+        response = self.post_new_exception(is_closed=True)
+
+        self.assertRedirects(
+            response,
+            reverse("manager_schedule"),
+        )
+
+        self.assertTrue(
+            ScheduleException.objects.filter(
+                date=self.selected_date,
+                is_closed=True,
+            ).exists()
+        )
+
+    def test_previous_day_reservation_conflicts_with_closed_day(self):
+        previous_day = self.selected_date - timedelta(days=1)
+
+        reservation = self.create_reservation(
+            start_at=timezone.make_aware(
+                datetime.combine(previous_day, time(23, 0))
+            ),
+            end_at=timezone.make_aware(
+                datetime.combine(self.selected_date, time(1, 0))
+            ),
+        )
+
+        response = self.post_new_exception(is_closed=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["conflicts"], [reservation])
+        self.assertFalse(
+            ScheduleException.objects.filter(date=self.selected_date).exists()
+        )
+
+
+    def test_overnight_reservation_fits_overnight_schedule(self):
+        next_day = self.selected_date + timedelta(days=1)
+
+        reservation = self.create_reservation(
+            start_at=timezone.make_aware(
+                datetime.combine(self.selected_date, time(23, 0))
+            ),
+            end_at=timezone.make_aware(
+                datetime.combine(next_day, time(1, 0))
+            ),
+        )
+
+        response = self.post_new_exception(
+            opens_at="18:00",
+            closes_at="02:00",
+        )
+
+        self.assertRedirects(response, reverse("manager_schedule"))
+        exception = ScheduleException.objects.get(date=self.selected_date)
+
+        self.assertEqual(exception.opens_at, time(18, 0))
+        self.assertEqual(exception.closes_at, time(2, 0))
+        self.assertTrue(
+            Reservation.objects.filter(pk=reservation.pk).exists()
+        )
+
+
+    def test_overnight_reservation_after_closing_time_conflicts(self):
+        next_day = self.selected_date + timedelta(days=1)
+
+        reservation = self.create_reservation(
+            start_at=timezone.make_aware(
+                datetime.combine(self.selected_date, time(23, 0))
+            ),
+            end_at=timezone.make_aware(
+                datetime.combine(next_day, time(3, 0))
+            ),
+        )
+
+        response = self.post_new_exception(
+            opens_at="18:00",
+            closes_at="02:00",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["conflicts"], [reservation])
+        self.assertFalse(
+            ScheduleException.objects.filter(date=self.selected_date).exists()
         )
