@@ -398,6 +398,15 @@ class MyOrdersTests(TestCase):
             '/login/?next=/orders/my-orders/'
         )
 
+    def test_unauthenticated_user_cannot_view_order_detail(self):
+        response = self.client.get(
+            reverse('order_detail', args=[self.order.id])
+        )
+
+        self.assertRedirects(
+            response,
+            f'/login/?next=/orders/my-orders/{self.order.id}/'
+        )
 
     def test_my_orders_can_be_filtered_by_status(self):
         self.order.status = Order.Status.READY
