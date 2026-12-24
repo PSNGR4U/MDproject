@@ -1494,3 +1494,148 @@ class ManagerScheduleExceptionConflictTests(TestCase):
         self.assertFalse(
             ScheduleException.objects.filter(date=self.selected_date).exists()
         )
+
+class ManagerTableManagementTests(TestCase):
+
+    def setUp(self):
+        self.manager = get_user_model().objects.create_user(
+            username="table_manager",
+            password="testpass123",
+            role="manager",
+        )
+
+        self.customer = get_user_model().objects.create_user(
+            username="table_customer",
+            password="testpass123",
+        )
+
+        self.client.force_login(self.manager)
+
+        self.table = Table.objects.create(
+            number=101,
+            capacity=4,
+            is_active=True,
+        )
+
+    def create_reservation(self, guests_count=4):
+        start_at = timezone.now() + timedelta(days=2)
+
+        reservation = Reservation.objects.create(
+            user=self.customer,
+            customer_name="Test Customer",
+            phone="+48123456789",
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=2),
+            guests_count=guests_count,
+            status=Reservation.Status.CONFIRMED,
+        )
+
+        ReservationTable.objects.create(
+            reservation=reservation,
+            table=self.table,
+        )
+
+        return reservation
+
+    def test_manager_can_view_tables(self):
+        response = self.client.get(reverse("manager_tables"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "101")
+
+    def test_regular_user_cannot_view_tables(self):
+        self.client.force_login(self.customer)
+
+        response = self.client.get(reverse("manager_tables"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_manager_can_create_table(self):
+        response = self.client.post(
+            reverse("manager_table_create"),
+            {
+                "number": 102,
+                "capacity": 6,
+            },
+        )
+
+        self.assertRedirects(response, reverse("manager_tables"))
+
+        self.assertTrue(
+            Table.objects.filter(number=102, capacity=6).exists()
+        )
+
+    def test_duplicate_table_number_is_rejected(self):
+        response = self.client.post(
+            reverse("manager_table_create"),
+            {
+                "number": 101,
+                "capacity": 6,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            Table.objects.filter(number=101, capacity=6).exists()
+        )
+
+    def test_manager_can_edit_table_capacity(self):
+        response = self.client.post(
+            reverse("manager_table_edit", args=[self.table.pk]),
+            {
+                "number": 101,
+                "capacity": 6,
+            },
+        )
+
+        self.assertRedirects(response, reverse("manager_tables"))
+
+        self.table.refresh_from_db()
+        self.assertEqual(self.table.capacity, 6)
+
+    def test_capacity_cannot_be_reduced_below_reservation_guests(self):
+        self.create_reservation(guests_count=4)
+
+        response = self.client.post(
+            reverse("manager_table_edit", args=[self.table.pk]),
+            {
+                "number": 101,
+                "capacity": 2,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.table.refresh_from_db()
+        self.assertEqual(self.table.capacity, 4)
+
+    def test_table_with_active_reservation_cannot_be_deactivated(self):
+        self.create_reservation()
+
+        response = self.client.post(
+            reverse(
+                "manager_table_toggle_status",
+                args=[self.table.pk],
+            )
+        )
+
+        self.assertRedirects(response, reverse("manager_tables"))
+
+        self.table.refresh_from_db()
+        self.assertTrue(self.table.is_active)
+
+    def test_inactive_table_can_be_activated(self):
+        self.table.is_active = False
+        self.table.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            reverse(
+                "manager_table_toggle_status",
+                args=[self.table.pk],
+            )
+        )
+
+        self.assertRedirects(response, reverse("manager_tables"))
+
+        self.table.refresh_from_db()
+        self.assertTrue(self.table.is_active)
