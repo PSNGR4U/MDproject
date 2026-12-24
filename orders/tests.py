@@ -1,4 +1,4 @@
-
+﻿
 from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -750,6 +750,58 @@ class KitchenTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.COMPLETED)
 
+    def test_cook_cannot_skip_pending_to_ready(self):
+        self.client.force_login(self.cook)
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.READY}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING)
+
+    def test_cook_cannot_revert_ready_to_preparing(self):
+        self.client.force_login(self.cook)
+
+        self.order.status = Order.Status.READY
+        self.order.save()
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.PREPARING}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.READY)
+
+    def test_manager_can_cancel_preparing_order(self):
+        self.client.force_login(self.manager)
+
+        self.order.status = Order.Status.PREPARING
+        self.order.save()
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.CANCELLED}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+
+    def test_manager_can_cancel_ready_order(self):
+        self.client.force_login(self.manager)
+
+        self.order.status = Order.Status.READY
+        self.order.save()
+
+        self.client.post(
+            reverse('update_order_status', args=[self.order.id]),
+            {'status': Order.Status.CANCELLED}
+        )
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
 
 
 class NotificationsTests(TestCase):
