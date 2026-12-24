@@ -1,4 +1,4 @@
-
+from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -58,17 +58,37 @@ def checkout(request):
         }
     )
 
+
 @login_required(login_url='login')
 def my_orders(request):
     orders = Order.objects.filter(
         user=request.user
-    ).order_by('-created_at')
+    ).prefetch_related(
+        'items'
+    ).order_by('-created_at', '-id')
+
+    selected_status = request.GET.get('status', '')
+
+    valid_statuses = dict(Order.Status.choices)
+
+    if selected_status in valid_statuses:
+        orders = orders.filter(status=selected_status)
+    else:
+        selected_status = ''
+
+    paginator = Paginator(orders, 10)
+    orders_page = paginator.get_page(request.GET.get('page'))
 
     return render(
         request,
         'orders/my_orders.html',
-        {'orders': orders}
+        {
+            'orders': orders_page,
+            'status_choices': Order.Status.choices,
+            'selected_status': selected_status,
+        }
     )
+
 
 
 @login_required(login_url='login')

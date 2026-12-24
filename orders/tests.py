@@ -399,6 +399,96 @@ class MyOrdersTests(TestCase):
         )
 
 
+    def test_my_orders_can_be_filtered_by_status(self):
+        self.order.status = Order.Status.READY
+        self.order.save()
+
+        self.client.force_login(self.client_user)
+
+        response = self.client.get(
+            reverse('my_orders'),
+            {'status': Order.Status.READY}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context['selected_status'],
+            Order.Status.READY
+        )
+        self.assertEqual(
+            list(response.context['orders']),
+            [self.order]
+        )
+
+    def test_invalid_status_filter_is_ignored(self):
+        self.client.force_login(self.client_user)
+
+        response = self.client.get(
+            reverse('my_orders'),
+            {'status': 'invalid_status'}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['selected_status'], '')
+        self.assertEqual(
+            list(response.context['orders']),
+            [self.order]
+        )
+
+    def test_my_orders_pagination_shows_ten_orders_per_page(self):
+        for i in range(11):
+            Order.objects.create(
+                user=self.client_user,
+                customer_name=f'Client One {i}',
+                phone='+48 123 456 789'
+            )
+
+        self.client.force_login(self.client_user)
+
+        first_page = self.client.get(
+            reverse('my_orders'),
+            {'page': 1}
+        )
+
+        second_page = self.client.get(
+            reverse('my_orders'),
+            {'page': 2}
+        )
+
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(second_page.status_code, 200)
+
+        self.assertEqual(len(first_page.context['orders']), 10)
+        self.assertEqual(len(second_page.context['orders']), 2)
+
+        self.assertEqual(
+            first_page.context['orders'].paginator.count,
+            12
+        )
+
+    def test_pagination_preserves_status_filter(self):
+        self.order.status = Order.Status.READY
+        self.order.save()
+
+        for i in range(11):
+            Order.objects.create(
+                user=self.client_user,
+                customer_name=f'Ready Client {i}',
+                phone='+48 123 456 789',
+                status=Order.Status.READY
+            )
+
+        self.client.force_login(self.client_user)
+
+        response = self.client.get(
+            reverse('my_orders'),
+            {'status': Order.Status.READY, 'page': 1}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'status=ready&page=2')
+
+
 
 
 class KitchenTests(TestCase):
