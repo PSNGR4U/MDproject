@@ -56,4 +56,8 @@ urlpatterns = [
     views.manager_assign_tables,
     name="manager_assign_tables"
     ),
+    path("manager/tables/", views.manager_tables, name="manager_tables"),
+    path("manager/tables/create/", views.manager_table_create, name="manager_table_create"),
+    path("manager/tables/<int:pk>/edit/", views.manager_table_edit, name="manager_table_edit"),
+    path("manager/tables/<int:pk>/toggle-status/", views.manager_table_toggle_status, name="manager_table_toggle_status"),
 ]

@@ -333,3 +333,43 @@ class ScheduleExceptionForm(forms.ModelForm):
                 )
 
         return cleaned_data
+
+class TableForm(forms.ModelForm):
+    number = forms.IntegerField(
+        min_value=1,
+        label="Table number",
+    )
+
+    capacity = forms.IntegerField(
+        min_value=1,
+        label="Capacity (seats)",
+    )
+
+    class Meta:
+        model = Table
+        fields = [
+            "number",
+            "capacity",
+        ]
+
+        labels = {
+            "number": "Table number",
+            "capacity": "Capacity (seats)",
+        }
+
+    def clean_number(self):
+        number = self.cleaned_data["number"]
+
+        existing_tables = Table.objects.filter(number=number)
+
+        if self.instance.pk:
+            existing_tables = existing_tables.exclude(
+                pk=self.instance.pk
+            )
+
+        if existing_tables.exists():
+            raise forms.ValidationError(
+                "A table with this number already exists."
+            )
+
+        return number

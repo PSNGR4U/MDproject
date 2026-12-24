@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="manager-dashboard">
+
+    <div class="manager-dashboard-header">
+        <h1>Tables Management</h1>
+        <p>Manage restaurant tables, their capacity and availability.</p>
+    </div>
+
+    <nav class="manager-navigation">
+        <a href="{% url 'manager_dashboard' %}">Dashboard</a>
+        <a href="{% url 'manager_timeline' %}">Timeline</a>
+        <a href="{% url 'manager_reservations' %}">Reservations</a>
+        <a href="{% url 'manager_tables' %}" class="active">Tables</a>
+        <a href="{% url 'manager_schedule' %}">Schedule</a>
+    </nav>
+
+    <div class="manager-upcoming">
+
+        <div class="manager-tables-header">
+            <h2>Restaurant tables</h2>
+            <a href="{% url 'manager_table_create' %}" class="manager-add-button">
+                + Add table
+            </a>
+        </div>
+
+        <div class="manager-table-wrapper">
+            <table class="manager-reservations-table">
+                <thead>
+                    <tr>
+                        <th>Table number</th>
+                        <th>Capacity</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for table in tables %}
+                    <tr>
+                        <td>#{{ table.number }}</td>
+                        <td>{{ table.capacity }} seats</td>
+                        <td>
+                            {% if table.is_active %}
+                            <span class="reservation-status status-confirmed">
+                                Active
+                            </span>
+                            {% else %}
+                            <span class="reservation-status status-cancelled">
+                                Inactive
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="manager-table-actions">
+                                <a href="{% url 'manager_table_edit' table.pk %}" class="manager-edit-button">
+                                    Edit
+                                </a>
+
+                                <form method="post" action="{% url 'manager_table_toggle_status' table.pk %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="manager-toggle-button">
+                                        {% if table.is_active %}
+                                        Deactivate
+                                        {% else %}
+                                        Activate
+                                        {% endif %}
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="manager-empty-message">
+                            No tables have been created yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+{% endblock %}

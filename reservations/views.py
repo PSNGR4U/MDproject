@@ -16,10 +16,12 @@ from .forms import (
     ManagerTableAssignmentForm,
     RestaurantScheduleFormSet,
     ScheduleExceptionForm,
+    TableForm,
 )
 from .models import (
     Reservation,
     ReservationNotification,
+    ReservationTable,
     Table,
     RestaurantSchedule,
     ScheduleException,
@@ -673,3 +675,134 @@ def manager_delete_schedule_exception(request, pk):
         )
 
     return redirect("manager_schedule")
+
+@role_required("manager")
+def manager_tables(request):
+    tables = Table.objects.all().order_by("number")
+
+    return render(
+        request,
+        "reservations/manager_tables.html",
+        {
+            "tables": tables,
+        },
+    )
+
+
+@role_required("manager")
+def manager_table_create(request):
+    if request.method == "POST":
+        form = TableForm(request.POST)
+
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Table created successfully.")
+            return redirect("manager_tables")
+    else:
+        form = TableForm()
+
+    return render(
+        request,
+        "reservations/manager_table_form.html",
+        {
+            "form": form,
+            "page_title": "Add table",
+            "submit_label": "Create table",
+        },
+    )
+
+
+@role_required("manager")
+def manager_table_edit(request, pk):
+    table = get_object_or_404(Table, pk=pk)
+
+    if request.method == "POST":
+        form = TableForm(request.POST, instance=table)
+
+        if form.is_valid():
+            new_capacity = form.cleaned_data["capacity"]
+
+            active_reservations = Reservation.objects.filter(
+                reservation_tables__table=table,
+                status__in=[
+                    Reservation.Status.PENDING,
+                    Reservation.Status.CONFIRMED,
+                ],
+                end_at__gt=timezone.now(),
+            ).distinct()
+
+            conflicts = []
+
+            for reservation in active_reservations:
+                assigned_tables = Table.objects.filter(
+                    table_reservations__reservation=reservation
+                )
+
+                total_capacity = sum(
+                    new_capacity if assigned_table.pk == table.pk
+                    else assigned_table.capacity
+                    for assigned_table in assigned_tables
+                )
+
+                if total_capacity < reservation.guests_count:
+                    conflicts.append(reservation)
+
+            if conflicts:
+                messages.error(
+                    request,
+                    "Capacity cannot be reduced because it would be "
+                    "insufficient for existing reservations.",
+                )
+            else:
+                form.save()
+                messages.success(request, "Table updated successfully.")
+                return redirect("manager_tables")
+    else:
+        form = TableForm(instance=table)
+
+    return render(
+        request,
+        "reservations/manager_table_form.html",
+        {
+            "form": form,
+            "table": table,
+            "page_title": f"Edit table {table.number}",
+            "submit_label": "Save changes",
+        },
+    )
+
+
+@role_required("manager")
+@require_POST
+def manager_table_toggle_status(request, pk):
+    table = get_object_or_404(Table, pk=pk)
+
+    if table.is_active:
+        active_reservations = Reservation.objects.filter(
+            reservation_tables__table=table,
+            status__in=[
+                Reservation.Status.PENDING,
+                Reservation.Status.CONFIRMED,
+            ],
+            end_at__gt=timezone.now(),
+        ).distinct()
+
+        if active_reservations.exists():
+            messages.error(
+                request,
+                "This table cannot be deactivated because it is assigned "
+                "to an active reservation.",
+            )
+            return redirect("manager_tables")
+
+    table.is_active = not table.is_active
+    table.save(update_fields=["is_active"])
+
+    status = "activated" if table.is_active else "deactivated"
+
+    messages.success(
+        request,
+        f"Table {table.number} {status} successfully.",
+    )
+
+    return redirect("manager_tables")

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="manager-dashboard">
+
+    <div class="manager-dashboard-header">
+        <h1>{{ page_title }}</h1>
+        <p>Manage table number and seating capacity.</p>
+    </div>
+
+    <nav class="manager-navigation">
+        <a href="{% url 'manager_dashboard' %}">Dashboard</a>
+        <a href="{% url 'manager_timeline' %}">Timeline</a>
+        <a href="{% url 'manager_reservations' %}">Reservations</a>
+        <a href="{% url 'manager_tables' %}" class="active">Tables</a>
+        <a href="{% url 'manager_schedule' %}">Schedule</a>
+    </nav>
+
+    <div class="manager-upcoming manager-table-form-card">
+
+        <h2>{{ page_title }}</h2>
+
+        <form method="post" class="manager-table-form">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+            <div class="manager-form-errors">
+                {{ form.non_field_errors }}
+            </div>
+            {% endif %}
+
+            {% for field in form %}
+            <div class="manager-form-field">
+                <label for="{{ field.id_for_label }}">
+                    {{ field.label }}
+                </label>
+
+                {{ field }}
+
+                {% if field.errors %}
+                <div class="manager-form-errors">
+                    {{ field.errors }}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+
+            <div class="manager-table-form-actions">
+                <button type="submit" class="manager-add-button">
+                    {{ submit_label }}
+                </button>
+
+                <a href="{% url 'manager_tables' %}" class="manager-cancel-button">
+                    Cancel
+                </a>
+            </div>
+        </form>
+
+    </div>
+</div>
+{% endblock %}
