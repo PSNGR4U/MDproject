@@ -1639,3 +1639,141 @@ class ManagerTableManagementTests(TestCase):
 
         self.table.refresh_from_db()
         self.assertTrue(self.table.is_active)
+
+
+class ManagerPageAccessTests(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.manager = User.objects.create_user(
+            username="access_manager",
+            password="testpass123",
+            role="manager",
+        )
+
+        self.customer = User.objects.create_user(
+            username="access_customer",
+            password="testpass123",
+            role="client",
+        )
+
+        self.cook = User.objects.create_user(
+            username="access_cook",
+            password="testpass123",
+            role="cook",
+        )
+
+        self.exception = ScheduleException.objects.create(
+            date=timezone.localdate() + timedelta(days=10),
+            is_closed=True,
+            reason="Test exception",
+        )
+
+    def test_manager_can_access_manager_pages(self):
+        self.client.force_login(self.manager)
+
+        manager_pages = [
+            "manager_dashboard",
+            "manager_reservations",
+            "manager_schedule",
+        ]
+
+        for page in manager_pages:
+            with self.subTest(page=page):
+                response = self.client.get(reverse(page))
+                self.assertEqual(response.status_code, 200)
+
+    def test_customer_cannot_access_manager_pages(self):
+        self.client.force_login(self.customer)
+
+        manager_pages = [
+            "manager_dashboard",
+            "manager_reservations",
+            "manager_schedule",
+        ]
+
+        for page in manager_pages:
+            with self.subTest(page=page):
+                response = self.client.get(reverse(page))
+                self.assertEqual(response.status_code, 403)
+
+    def test_cook_cannot_access_manager_pages(self):
+        self.client.force_login(self.cook)
+
+        manager_pages = [
+            "manager_dashboard",
+            "manager_reservations",
+            "manager_schedule",
+        ]
+
+        for page in manager_pages:
+            with self.subTest(page=page):
+                response = self.client.get(reverse(page))
+                self.assertEqual(response.status_code, 403)
+
+    def test_non_managers_cannot_edit_schedule_exception(self):
+        for user in [self.customer, self.cook]:
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+
+                response = self.client.get(
+                    reverse(
+                        "manager_edit_schedule_exception",
+                        args=[self.exception.pk],
+                    )
+                )
+
+                self.assertEqual(response.status_code, 403)
+
+    def test_non_managers_cannot_delete_schedule_exception(self):
+        for user in [self.customer, self.cook]:
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+
+                response = self.client.post(
+                    reverse(
+                        "manager_delete_schedule_exception",
+                        args=[self.exception.pk],
+                    )
+                )
+
+                self.assertEqual(response.status_code, 403)
+                self.assertTrue(
+                    ScheduleException.objects.filter(
+                        pk=self.exception.pk
+                    ).exists()
+                )
+
+    def test_manager_can_edit_schedule_exception(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse(
+                "manager_edit_schedule_exception",
+                args=[self.exception.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_manager_can_delete_schedule_exception(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse(
+                "manager_delete_schedule_exception",
+                args=[self.exception.pk],
+            )
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("manager_schedule"),
+        )
+
+        self.assertFalse(
+            ScheduleException.objects.filter(
+                pk=self.exception.pk
+            ).exists()
+        )
